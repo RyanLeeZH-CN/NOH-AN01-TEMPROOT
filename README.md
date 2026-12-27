@@ -31,6 +31,9 @@
 
 ## 📸 截图
 
+<details>
+<summary>点击展开查看全部截图
+
 | 主页（v3.9.3） | 运行日志 / 命令栏（v3.9.3） |
 |---|---|
 | ![主页](docs/images/app-home.png) | ![运行日志](docs/images/app-log.png) |
@@ -42,6 +45,8 @@
 | 导出日志（v3.9.3） | 软重启按钮 |
 |---|---|
 | ![导出日志](docs/images/app-export.png) | ![软重启](docs/images/soft-reboot.png) |
+
+</details>
 
 ---
 
