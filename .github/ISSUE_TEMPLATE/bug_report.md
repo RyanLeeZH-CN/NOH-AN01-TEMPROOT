@@ -1,37 +1,35 @@
 ---
-name: Bug report / 问题反馈
-about: 报告 App / 利用链 / KernelSU 模式 / 脚本问题
+name: 问题反馈（Bug Report）
+about: 反馈客户端、核心程序、KernelSU 模块或脚本的运行异常
 title: "[Bug] "
 labels: bug
 assignees: ""
 ---
 
-## 环境
+## 运行环境
 
-- 机型 / 序列号（可脱敏）：NOH-AN01 / ...
-- 系统版本（EMUI / Android / 内核 `uname -a`）：
-- App 版本（设置或日志中的 v3.x.x）：
-- 模式：KernelSU / Magisk / PC 脚本 8
-- 已安装模块（KernelSU / LSPosed / Zygisk Next 等）：
-- 系统 WebView 版本：
+- 机型与固件代号（序列号请自行脱敏）：`NOH-AN01` /
+- 系统与内核版本（EMUI 版本 / Android 版本 / `uname -a` 输出）：
+- 客户端版本（如 `v3.9.3`）：
+- 运行方式：Android 客户端（KernelSU 模式 / Magisk 兼容模式） / PC 端脚本（请注明脚本编号）
+- 已启用的模块列表（LSPosed / Zygisk Next 等）：
+- 系统 WebView 组件版本：
 
-## 现象
+## 问题描述
 
 - 复现步骤：
-- 期望结果：
-- 实际结果（是否自动重启？是否干净未命中 `MISMATCH`/`stage5 FAIL`？）：
-- 出现频率：__/__ 次
+- 预期表现：
+- 实际表现（例如：触发自动重启、返回 `MISMATCH` / `stage5 FAIL` 或模块未生效）：
+- 复现概率：`__ / __` 次
 
-## 日志（强烈建议）
+## 诊断日志
 
-请先按下面任一方式采集诊断日志并附上 **`noh_log_*.tgz`**（不要只贴截图）：
+故障发生后**请勿立即重启设备或重复运行程序**，优先通过以下任一方式导出并上传归档文件 **`noh_log_*.tgz`**（请勿仅提供界面截图）：
 
-1. 电脑：运行 `kit/9-收集日志.ps1`，产物在 `kit/报告/noh_log_*.tgz`。
-2. App：运行日志页 →「导出日志」→ 保存。
-3. 手机 root 终端：`/data/adb/su -c 'sh /data/local/tmp/noh_softreboot_log.sh'` → `/sdcard/Download/noh_log_*.tgz`。
+1. **PC 端采集**：运行 `kit/9-收集日志.ps1`，提取生成的 `kit/报告/noh_log_*.tgz`。
+2. **客户端导出**：进入「运行日志」页面点击「导出日志」并保存归档。
+3. **设备终端采集**：在已获取高权限的终端内执行 `/data/adb/su -c 'sh /data/local/tmp/noh_softreboot_log.sh'`，提取 `/sdcard/Download/noh_log_*.tgz`。
 
-> ⚠️ 出现故障后**先别重启、别重跑利用链**，先采集日志。
+## 补充材料
 
-## 截图 / 其他
-
-（可拖拽截图到这里）
+（如有界面异常或崩溃现场截图，可在此处附上）

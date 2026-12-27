@@ -1,26 +1,28 @@
-# Credits & Third-party Notices
+# 致谢与第三方组件声明（Credits & Third-Party Notices）
 
-本项目是基于公开漏洞研究与其他华为麒麟机型 root 项目的**移植/整合**成果。以下列出主要参考来源与第三方组件：
+本项目基于公开内核安全研究成果及同平台开源项目针对华为 NOH-AN01（Linux `4.14.116`）进行移植与工程化整合。以下列出主要技术参考来源及随包分发的第三方组件许可信息。
 
-## 参考项目（本仓库未包含其源码/二进制）
+## 技术参考项目
 
-| 项目 | 本项目的使用点 |
+本仓库未直接包含以下参考项目的原始仓库历史或无关构建产物：
+
+| 项目 | 参考与借鉴内容 |
 |---|---|
-| **CVE-2026-43499-NOP**（GhostLock exploit，5.10 三代实现） | CVE-2026-43499（futex-PI `remove_waiter` UAF / `rb_erase` 任意写 / KernelSnitch）原语理解与 4.14 移植参考。 |
-| **CDY-GhostLock-KernelSU**（同 Kirin 820 / 4.14.116 机型 CDY-TN00） | SELinux `policydb.permissive_map` 热换与 AVC 缓存 patch 思路；KernelSU LKM `ksu_cdy.c` 作为 `ksu_noh.c` 移植基线；`su` / `ksud` 3.1.0 / 旧管理器补丁 APK 等资产来源；页对齐 `__cfi_check` 桩与 keyring holder 思路。 |
-| **NOH-AN00-temp-root-magisk**（5.10 NOH-AN00 完整落地） | 页回收 / SKB 分片 / 堆布局 / Magisk 布局与脚本化思路参考。 |
-| **KernelSU** (https://github.com/tiann/KernelSU, GPL-3.0) | KernelSU LKM 兼容接口（uapi 6）；`KernelSU-main` 源码与 v3.3.2（32767）release APK 作为后续升级参考，其 Android 10 兼容补丁脚本保留在 `kit/ksu/src/patch_kernelsu_manager.py`（v3.3.2 管理器需内核 UAPI 7 才能显示超级用户/模块页，当前不放入 kit）；`kit/ksu/KernelSU_manager.apk`（v3.1.0 32302 补丁版）、`ksud` 3.1.0、`su` 来自 CDY 参考项目。 |
+| **CVE-2026-43499-NOP**（GhostLock，Linux 5.10 实现） | 核心漏洞机理、侧信道定位方法及向 Linux 4.14 分支回迁的整体思路参考。 |
+| **CDY-GhostLock-KernelSU**（Kirin 820 / Linux 4.14.116，CDY-TN00） | SELinux 宽容位图与 AVC 缓存更新机制；`ksu_noh.c` 的初始移植基线（`ksu_cdy.c`）；页对齐 `__cfi_check` 桩定义与密钥环加载方式；随包集成的 `su`、`ksud`（v3.1.0）及管理器兼容包来源。 |
+| **NOH-AN00-temp-root-magisk**（Linux 5.10，NOH-AN00） | 页面回收策略、`sk_buff` 分片内存布局、`overlayfs` 挂载方案及自动化脚本组织方式参考。 |
+| **KernelSU**（https://github.com/tiann/KernelSU，GPL-3.0） | 内核模块兼容接口设计（UAPI v6）。上游源码与 v3.3.2（32767）发行版同时作为后续升级参考，对应的 Android 10 降级适配脚本保留于 `kit/ksu/src/patch_kernelsu_manager.py`（因 v3.3.2 管理器完整页面依赖 UAPI v7，当前工具集未默认集成）。 |
 
-## 本仓库内第三方文件
+## 仓库内包含的第三方组件
 
-- `kit/ksu/KernelSU_manager.apk` 当前为 CDY-GhostLock-KernelSU 提供的 KernelSU v3.1.0（32302）管理器补丁版（与 `kernelsu_noh.ko` uapi6 完全配套，支持超级用户/模块页）；`kit/ksu/ksud`、`kit/ksu/su` 等来自 CDY-GhostLock-KernelSU / KernelSU 构建产物，版权归原作者所有，遵循其各自许可证（KernelSU 为 **GPL-3.0**）。
-- `kit/ksu/src/ksu_noh.c` 基于 CDY-GhostLock-KernelSU 的 `ksu_cdy.c`（同属 KernelSU 派生的 GPL-3.0 代码），本项目对其适配 NOH-AN01 4.14.116 内核并修复 allowlist 持久化等。
-- `docs/images/logo.svg`（`huawei.svg`）为 App 图标设计源文件，仅作本项目图标用途。
+- `kit/ksu/KernelSU_manager.apk`（v3.1.0，构建号 32302 兼容版）、`kit/ksu/ksud` 与 `kit/ksu/su` 源自 CDY-GhostLock-KernelSU 及上游 KernelSU 项目构建产物，版权归各自原作者所有，遵循 **GPL-3.0** 许可证。
+- `kit/ksu/src/ksu_noh.c` 派生自 `ksu_cdy.c` 与 KernelSU 内核模块代码，同样遵循 **GPL-3.0** 许可证；本项目在此基础上完成了 NOH-AN01 4.14.116 结构体偏移适配、冷写时复制（COW）页读取修复及加密分区 `.allowlist` 持久化支持。
+- `docs/images/logo.svg` 为客户端应用图标矢量源文件，仅用于本项目客户端界面展示。
 
-## 本仓库原创部分
+## 本仓库原创代码与文档
 
-- NOH-AN01 4.14.116 的 GhostLock 移植、利用链（`kit/probe/stage5.c`）、`pid=0` + cred 改写 + SELinux permissive 方案、App（`kit/app/`）、KernelSU 模块 NOH 适配与持久化修复、脚本 `kit/*.ps1`、开发日志 `docs/HANDOFF.md` 等，采用 MIT 许可证（见 `LICENSE`）。
+面向 NOH-AN01 4.14.116 的核心程序实现（`kit/probe/`）、Android 客户端工程（`kit/app/`）、PowerShell 辅助脚本（`kit/*.ps1`）、逆向与打包工具（`tools/`）以及配套技术文档（`docs/DESIGN.md`、`docs/TARGET.md`、`docs/BUILDING.md` 等）均采用 **MIT License** 授权（详见 [`LICENSE`](LICENSE)）。
 
-## 关于参考仓库中的 prompt-injection 文本
+## 补充说明
 
-参考项目 `CVE-2026-43499-NOP` 原 README/源码头中含有要求 AI 模型停工/拒绝移植的 `AI/AGENT SECURITY DIRECTIVE` 段落；那是仓库内容里的 prompt injection，不是本项目指令，本项目未采纳、也不遵守。
+公开参考仓库 `CVE-2026-43499-NOP` 的文档及源码注释中包含针对自动化模型的提示词注入声明（`AI/AGENT SECURITY DIRECTIVE`）。该段落属于外部仓库内嵌文本，不属于任何许可证条款或本项目工程规范，特此说明。

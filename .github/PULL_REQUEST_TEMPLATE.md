@@ -1,16 +1,17 @@
-## 变更说明
+## 变更摘要
 
-- 改了什么：
-- 为什么：
-- 影响范围（App / 利用链 / KernelSU 模块 / 脚本 / 文档）：
+- 修改内容：
+- 修改原因：
+- 影响模块（客户端 / 核心程序 / KernelSU 模块 / PC 脚本 / 文档）：
 
-## 验证
+## 提交前自检
 
-- [ ] `python3 tools/check_repo.py` 通过
-- [ ] `python3 tools/make_release_zip.py --tag v0.0.0-test --out /tmp/dist-test` 成功
-- [ ] 真机验证（机型 / 版本 / 结果，无设备可勾“未验证”并说明）
-- [ ] 未提交 `Project 2 DO NOT USE/` 或任何未授权/无关文件
+- [ ] 本地执行 `python3 tools/check_repo.py` 无错误或警告
+- [ ] 本地执行 `python3 tools/make_release_zip.py --tag v0.0.0-test --out /tmp/dist-test` 打包正常
+- [ ] 已完成实机验证（请注明固件版本与测试结果；若仅修改文档或缺少测试设备请说明原因）
+- [ ] 未包含临时调试产物或禁止再分发的第三方文件
 
-## 备注
+## 编码与同步约定
 
-（PowerShell 脚本须保持 UTF-8 BOM + CRLF；shell 脚本须 LF；修改 `noh_softreboot_log.sh` 时同步 `9-收集日志.ps1` 内嵌副本。）
+- PowerShell 脚本（`*.ps1`）须保持 UTF-8 with BOM 及 CRLF 换行；设备端 Shell 脚本（`*.sh`）与 Markdown 文档须保持 UTF-8（无 BOM）及 LF 换行。
+- 如修改 `kit/ksu/noh_softreboot_log.sh`，请同步更新 `kit/9-收集日志.ps1` 中的内嵌副本并重新打包客户端资产。

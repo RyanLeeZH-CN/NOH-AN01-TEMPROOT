@@ -35,7 +35,8 @@ required = [
     "kit/ksu/kernelsu_noh.ko", "kit/ksu/src/ksu_noh.c", "kit/ksu/src/extra.inc",
     "kit/ksu/noh_ksu_modules.sh", "kit/ksu/noh_softreboot_log.sh",
     "kit/probe/stage5", "kit/probe/stage5.c",
-    "docs/HANDOFF.md", "docs/BUILDING.md",
+    "docs/DESIGN.md", "docs/TARGET.md", "docs/BUILDING.md",
+    "kit/probe/README.md", "kit/ksu/src/README.md",
     "tools/make_release_zip.py", "tools/check_repo.py",
     ".github/workflows/release.yml",
 ]

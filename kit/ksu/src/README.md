@@ -1,92 +1,49 @@
-# KernelSU LKM 说明（NOH-AN01 / 4.14.116）
+# KernelSU 内核模块源码说明（`kit/ksu/src/`）
 
-本目录是 NOH-AN01 专用 KernelSU 兼容内核模块的源码与构建记录：
+本目录包含面向华为 NOH-AN01（Linux `4.14.116`）定制的 KernelSU 兼容可加载内核模块（UAPI v6）源码、签名构建脚本及配套测试工具。
 
 | 文件 | 说明 |
 |---|---|
-| `ksu_noh.c` | 模块主体（基于 CDY-TN00 的 `ksu_cdy.c` uapi6 移植，针对 NOH 内核配置重新编译） |
-| `extra.inc` | `.modinfo` / `__this_module` / `__versions` 占位 + `.plt`/`.init.plt` 空段 + 页对齐 `__cfi_check` 桩（编译时与 `ksu_noh.c` 拼成单翻译单元） |
-| `cfi_stub.S` | 最初的独立 CFI 桩（保留参考；实际用 `extra.inc` 内联汇编版本） |
-| `ksu_test.c` | 设备侧验证工具（prctl 0xdeadbeef GET_VERSION/GET_FD + legacy ioctl） |
-| `build_ksu.sh` | 本机实际构建命令（zig cc + openssl cms 签名 + 追加 module_signature） |
+| `ksu_noh.c` | 模块核心实现，基于 CDY-TN00 同分支模块（`ksu_cdy.c`，UAPI v6）移植并适配 NOH-AN01 内核配置 |
+| `extra.inc` | 提供 `.modinfo`、`__this_module`、`__versions` 占位段、空的 `.plt`/`.init.plt` 段及 4 KB 页对齐的 `__cfi_check` 桩，编译时与 `ksu_noh.c` 合并为单一翻译单元 |
+| `build_ksu.sh` | 自动化构建脚本，完成 `zig cc` 交叉编译、OpenSSL CMS 分离签名及 `module_signature` 尾部追加 |
+| `ksu_test.c` | 设备端接口自检工具，通过 `prctl(0xdeadbeef, ...)` 验证 `GET_VERSION`、`GET_FD` 及旧版 `ioctl` 通路 |
+| `patch_kernelsu_manager.py` | 面向 KernelSU Manager v3.3.2（32767）的 Android 10 API 降级与 `prctl` 适配脚本（仅留作后续升级参考） |
 
-## 与 CDY 版的差异 / 修复
+编译完成的二进制及配套运行期资产存放于上级目录 `kit/ksu/`，包括 `kernelsu_noh.ko`、签名密钥与证书（`ksu_noh_cert.der` / `.pem` / `ksu_noh_key.pem`）、`su`、`ksud` 以及 `KernelSU_manager.apk`。
 
-1. **针对 NOH 真机配置重新编译**：用 `Code_Opensource/kernel`（4.14.116 baltimore 源码）+ 真机 `/proc/config.gz`
-   生成头文件（`_work/kgen_noh`），`task_struct=4224`、`cred.security=0x78`、`file.private_data=0x118`、
-   `task.seccomp=0xa28/0xa30` 等偏移与真机逐项吻合（见本轮 static_assert 核对）。
-2. **CFI**：模块必须导出页对齐的 `__cfi_check`（`extra.inc` 中 `.text.cfi` 段 align=4096 + `ret` 桩）。
-3. **MODVERSIONS**：`__versions` 只放一条占位 `{0,"noh_ksu_dummy"}`，内核 `check_version()` 对未列出的符号
-   仅打印一次警告并放行（实测 dmesg：`no symbol version for module_layout` 后正常加载）。
-4. **SID 回退**：NOH 策略里 `u:r:su:s0` 存在（本 boot 1593）则用，否则回退 `u:r:shell:s0`（本 boot 1580）。
-5. **sucompat 冷 COW 页修复**：4.14 arm64 的 fork 会清子页 PTE 的 AF 位，`sys_enter` tracepoint 里
-   `__copy_from_user_inatomic()` 读 mksh 子进程堆上的路径会失败 → 之前 `su` 被 Magisk 客户端截走。
-   新增 `ksu_user_page_kaddr()` 无锁页表遍历 + 线性映射回退（读：允许只读 COW 页；写：仅私有可写页），
-   实测脚本/交互/第三方程序执行 `/system/bin/su` 均被正确重定向到 `/data/adb/su`（`su -v` → `3.1.0:KernelSU`）。
-6. **加载方式（stage5 v18）**：`NOH_KSU=1` 时在 permissive 生效、seccomp 已清除后：
-   `keyctl(JOIN_SESSION_KEYRING,"noh_ksu_ring")` → `add_key("asymmetric", cert_der)` →
-   kread cred+0x58 拿会话密钥环 → kread 原 `builtin_trusted_keys`（`g_text+0x030e4880`）→ kwrite 替换 →
-   `init_module()` 加载已签名模块 → 立即 kwrite 还原原指针。
+## 针对 NOH-AN01 4.14.116 的关键适配
 
-## 签名密钥/证书
+1. **内核结构体布局对齐**：结合华为开源 Linux `4.14.116`（baltimore）源码树与真机 `/proc/config.gz` 导出的头文件（`tools/kgen_noh/`）重新编译，确保 `task_struct`（4224 B）、`cred.security`（`0x78`）、`file.private_data`（`0x118`）及 `seccomp`（`0xa28` / `0xa30`）等关键成员偏移与运行内核严格一致。
+2. **Clang CFI 兼容**：目标内核启用严格模式 `CONFIG_CFI_CLANG=y`，模块通过 `extra.inc` 在 `.text.cfi` 段（4096 字节对齐）导出 `__cfi_check` 空返回桩以满足跨模块控制流完整性检查。
+3. **`MODVERSIONS` 校验处理**：在 `__versions` 段写入单条占位符号 `{0, "noh_ksu_dummy"}`；目标内核 `check_version()` 对缺失 CRC 的外部符号仅输出 `no symbol version for module_layout` 警告并允许继续加载。
+4. **动态安全上下文解析**：由于 SELinux SID 在每次启动时由 `sidtab` 动态分配，模块改为调用 `security_context_to_sid("u:r:shell:s0")` 动态查询目标 SID，避免硬编码值失效。
+5. **`sucompat` 冷写时复制（COW）页读取修复**：ARM64 Linux 4.14 在 `fork` 时会清除子进程页表项的访问标志位（AF），导致 `sys_enter` 跟踪点中调用 `__copy_from_user_inatomic()` 读取 `mksh` 子进程堆区命令路径时返回失败。模块新增 `ksu_user_page_kaddr()` 执行无锁页表遍历并通过线性映射读取物理页（读取路径允许只读 COW 页，写入路径仅限私有可写页），确保 `/system/bin/su` 调用稳定重定向至 `/data/adb/su`。
+6. **加密分区授权列表持久化（`/data/adb/ksu/.allowlist`）**：
+   - 文件采用二进制格式存储（魔数 `0x7f4b5355`、版本号 `3` 及连续 `struct app_profile` 记录）。
+   - 目标设备 `/data` 分区启用文件级加密（FBE `f2fs`），内核工作队列线程（`kworker`）默认无会话密钥环，直接调用 `filp_open` 将返回 `-ENOKEY`（`-126`）。
+   - 模块在 `module_init` 阶段通过 `find_get_pid(1)` 获取 `init` 进程凭据中的 `_ses` 会话密钥环并增加引用计数；执行文件读写前通过 `prepare_creds()` 构造具备 `uid/gid/fsuid=0`、完整能力集及该会话密钥环的临时凭据，调用 `override_creds()` 完成磁盘同步后恢复原凭据。
 
-- `../ksu_noh_key.pem` / `../ksu_noh_cert.pem` / `../ksu_noh_cert.der`：本轮生成的自签 RSA-2048 证书（SHA256，10 年有效）。
-- 模块签名：`openssl cms -sign -binary -noattr -nosmimecap -nocerts -md sha512 -signer cert -inkey key -in ko -out sig.der -outform DER`
-  （结构与内核 `scripts/sign-file` 默认输出一致：SignedData v1 / sha512 / detached / 无证书 / 无 signedAttrs / issuerAndSerialNumber）。
-- 追加格式：`[模块字节][sig][struct module_signature 12B：algo=0,hash=0,id_type=2,pad=0,sig_len=be32][~Module signature appended~\n]`。
+## 编译方法
 
+需准备目标内核源码树、`tools/kgen_noh/` 配置头文件、`zig` 与 `openssl`（完整步骤见 [`docs/BUILDING.md`](../../../docs/BUILDING.md)）：
 
-## 7. 2026-12-27 修复：超级用户名单跨重启持久化
+```bash
+cd kit/ksu/src
+K=/path/to/kernel-source \
+G="$(cd ../../../tools/kgen_noh && pwd)" \
+OUT="$(cd .. && pwd)" \
+WORK=/tmp/ksu_noh_build \
+bash build_ksu.sh
+```
 
-- **根因**：模块此前只把 allowlist/profiles 放在静态内存（默认 `{2000}`），重启后 LKM 重新加载即重置；
-  官方 KernelSU 使用 `/data/adb/ksu/.allowlist` 文件持久化（u32 magic `0x7f4b5355` + u32 version `3` + 连续 `struct app_profile`）。
-- **f2fs/fscrypt 坑**：本机 `/data` 为加密 f2fs，kworker 无 session keyring，直接 `filp_open` 得到 `-ENOKEY(-126)`；
-  且 stage5 加载模块前 `keyctl(JOIN_SESSION_KEYRING,"noh_ksu_ring")`，所以 `module_init` 里 `current_cred()` 的 session keyring 也不是带 fscrypt key 的那个。
-- **修复**：
-  1. `ksu_noh_init()` 用 `find_get_pid(1)` + `pid_task()` 取 PID 1 的 `cred->session_keyring`（实测描述 `_ses`，含本 boot fscrypt key），`key_get()` 保存；退出时 `key_put`。
-  2. `ksu_enter_fs_root()/ksu_leave_fs_root()`：读写名单文件前 `prepare_creds()` 临时切 uid/gid/fsuid=0 + 满能力，
-     并把 `session_keyring` 换成捕获的 `_ses`，`override_creds()` 后操作，最后 `revert_creds()`。
-  3. `ksu_persist_work_fn()`：SET_APP_PROFILE 成功后用 workqueue 同步写 `.allowlist`（magic/version + 全部 profile 记录）；
-     `ksu_load_allow_list()`：模块初始化时读回 profile 并重建 allowlist/uid 快表（`fs` 日志可见 `allowlist loaded: N profiles ...`）。
-  4. 取消授权（allow_su=0）且 uid 不在列表时视为成功，保证 profile 修改也能落盘。
-- **验证**：授权 MT管理器（10185）/ Edge（10186）→ 文件 1560 字节；管理器首页「超级用户 3」；重启 + 脚本 8 后
-  dmesg：`fs keyring from pid1: ... desc=_ses`、`allowlist loaded: 2 profiles (0 skipped), 3 uids`，
-  名单恢复 `{2000,10185,10186}`；管理器超级用户页 MT/Edge/Shell 均带 ROOT 标。
-- 详细报告：`../../报告/阶段6_KernelSU_名单持久化修复_20261227.txt`。
+编译过程采用单翻译单元模式（`-O2 -mcmodel=large -fno-pic`）直接输出可重定位 ELF，其中 `.gnu.linkonce.this_module` 段大小固定为 832 字节以匹配目标内核 `struct module` 定义，`vermagic` 为 `4.14.116 SMP preempt mod_unload modversions aarch64`。随后通过 `openssl cms -sign -binary -noattr -nosmimecap -nocerts -md sha512` 生成分离签名，按内核规范追加 12 字节 `module_signature` 描述头与 `~Module signature appended~\n` 标识串。
 
-## 8. 2026-12-27 补齐：每次开机重新激活 KernelSU 模块（参考 CDY）
+## 模块加载流程
 
-- 参考 `CDY-GhostLock-KernelSU`：LKM 本身仍无法跨重启常驻（每 boot 必须重新跑利用链），
-  但 `/data/adb/modules` 里的 KernelSU 模块文件跨重启保留；每次 root 后运行 `ksud post-fs-data` / `ksud services` 即可恢复生效。
-- 新增 `../noh_ksu_modules.sh`：无活动模块输出 `NO_ACTIVE_MODULES`；普通模块运行 ksud 三阶段；
-  检测到 LSPosed 时按 CDY 流程（ART/Maple 检查、`persist.mygote.ss.disable=1`、post-fs-data→services→等 lspd→重启 zygote 最多 3 次→bridge 校验）。
-  环境变量 `NOH_NO_ZYGOTE=1` 供 App 模式跳过 zygote 重启。
-- 已接入 `8-内核SU模式.ps1` 与 `NOH-Root.apk v3.2`；用测试模块 `noh_testmod`（post-fs-data.sh/service.sh 写标记）真机验证：
-  重启后脚本 8 输出 `ACTIVE_MODULES=1: noh_testmod`、`KS_PFD_RC=0 KS_SVC_RC=0 KS_BC_RC=0`，标记文件重新生成。
+当环境变量包含 `NOH_KSU=1` 时，主程序在完成后台守护服务初始化后创建独立会话密钥环 `noh_ksu_ring` 并载入模块公钥证书（`ksu_noh_cert.der`），临时将内核受信任密钥环指针切换至该会话密钥环后调用 `init_module` 完成加载，并在系统调用返回后立即恢复原密钥环指针。
 
+## 管理器版本兼容性
 
-## 9. 2026-12-27 续18：模块联调（Device Faker / LSPosed）与软重启
-
-- **Device Faker WebUI 白屏**：华为 WebView 10.0.0.311 = Chromium 78，Device Faker Vite 前端用了 `||=`/`??`/`?.`/`replaceAll`/`Array.at`/`Object.hasOwn`，解析失败白屏。
-  使用 esbuild `--target=chrome78` 转译全部 32 个 JS + index.html 内联语法修复与 ES5 polyfill，打包为 `../device_faker_webroot_chrome78.tgz`；
-  `noh_ksu_modules.sh` 检测 `device_faker/webroot/.chrome78_patched` 缺失时自动解压应用（模块更新后自动重打），原文件备份在设备 `/data/adb/device_faker_webroot_orig.tgz`。
-- **LSPosed lspd 静默退出**：`stage5.c: root_daemon_main()` 原先 execve 只传 `PATH/HOME` 清空了 `ANDROID_ROOT/ANDROID_DATA/BOOTCLASSPATH/DEX2OATBOOTCLASSPATH`，
-  `lspd` 的 app_process 直接 RC=0 退出、不创建 `/data/adb/lspd`。修复为 `setenv PATH/HOME` 后传继承的 `environ`；重建 `probe/stage5`（v20，110800B，sha256 `149bb110…`）。
-  实测 `LSPD_RUNNING`/`LSPD_SURVIVED`/`BRIDGE_OK`（`sent service to bridge`），system_server ART。
-- **软重启**：`NOH-Root.apk v3.5` 新增「软重启」按钮：后台执行 `noh_ksu_modules.sh`（`ksud post-fs-data` 移动 modules_update→modules 并执行脚本 → `services` → 等 lspd → `setprop ctl.restart zygote`），
-  kernelsu_noh LKM、payload 页、root daemon、lspd 均存活；新装模块在约 10–20 秒内生效。完整重启后仍需重新一键 Root（临时 root 限制）。
-
-
-## 10. 2026-12-27 续19：通用 WebUI Chrome78 兼容补丁
-
-- 背景：华为 WebView 10.0.0.311 = Chromium 78；多个 KernelSU 模块的 Vite/现代前端因 `||=`/`??`/`?.`/`replaceAll`/`Array.at`/`Object.hasOwn` 语法/API 白屏。Android 10 无法普通更新 WebView provider。
-- `ksu/src/webui_patch.c` 编译为 `ksu/webui_patch`（静态 aarch64）：递归转译 webroot 下 JS（esbuild `--target=chrome78`）、转译 HTML 内联脚本、注入 `/_chrome78_polyfill.js`、写 `.chrome78_patched`。
-- `ksu/esbuild_arm64` = `@esbuild/android-arm64` 0.28.2，部署到 `/data/adb/ksu/bin/esbuild`。
-- `noh_ksu_modules.sh` 每次激活扫描 `$MODDIR/*/webroot` 自动调用（跳过 `zygisksu`：其自身校验模块文件，改 webroot 会触发 `[❌ Module files corrupted]` 并写 disable；恢复原始 webroot 并删 disable 后正常）。工具不可用时回退 `/data/adb/ksu/webui_patches/<id>.tgz`。
-- 实测：Device Faker 原始 webroot 自动补丁 `PATCHED js=30 html_inline=1`（2 个 0B CSS 占位 JS 不变），GUI 正常；Zygisk Next 保持原始，描述 ✅、zygote_states:3。
-
-
-## 11. 2026-12-27 续20：WebView 升级后移除脚本级补丁
-
-- 用户将华为 WebView 升级到 12.1.2.326 后，Device Faker 原版 webroot 已正常显示。
-- 已删除 `webui_patch.c`、设备端 `webui_patch`/`esbuild`、Device Faker 补丁 tar 以及 `noh_ksu_modules.sh` 中全部 WebUI 补丁段；`NOH-Root.apk v3.8` 不再内嵌/部署这些资产。
+- **当前集成版本**：工具集默认随附 **KernelSU Manager v3.1.0（构建号 32302，UAPI v6）**，与 `kernelsu_noh.ko` 导出的接口完全匹配，超级用户列表与模块管理功能均可正常使用。
+- **高版本兼容限制**：上游 v3.3.2（32767）管理器依赖内核 UAPI v7 新增的 `NEW_GET_ALLOW_LIST`、`GET_UID_POLICY_SNAPSHOT` 等接口及新版 `app_profile` 结构，在 UAPI v6 模块上仅能显示基础状态页。目录内保留的 `patch_kernelsu_manager.py` 记录了将 v3.3.2 管理器适配至 Android 10（下调 `minSdk` 至 29、替换 `prctl` 调用及 AndroidX/Compose 兼容调整）的完整逻辑，供后续升级模块接口时复用。

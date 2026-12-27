@@ -1,30 +1,32 @@
-# 构建指南（BUILDING）
+# 源码构建指南（Building from Source）
 
-本仓库包含已编译好的工具包（`kit/`，可直接使用），以下说明如何从源码重建各组件。
-环境以 Windows + MSYS2 bash（Git Bash）实测；路径可按需用环境变量覆盖。
+仓库 [`kit/`](../kit/) 目录已包含可直接部署的预编译产物，本文档说明如何从源码重新构建各组件。以下命令在 Windows + Git Bash（MSYS2）环境下验证通过，相关工具链路径可通过环境变量覆盖。
 
-## 1. 利用链用户态程序（`kit/probe/`）
+## 1. 设备端原生程序（`kit/probe/`）
 
-需要 [zig](https://ziglang.org/)（`pip install ziglang`，实测 0.17.1 / clang 22.1.8）：
+编译依赖 [Zig](https://ziglang.org/) 工具链（可通过 `pip install ziglang` 安装，实测版本 `0.17.1` / Clang `22.1.8`）：
 
 ```bash
 cd kit/probe
 zig cc -target aarch64-linux-musl -static -Os -pthread -o stage5 stage5.c
+zig cc -target aarch64-linux-musl -static -Os -pthread -o stage34 stage34.c
 zig cc -target aarch64-linux-musl -static -Os -pthread -o nohsu nohsu.c
 zig cc -target aarch64-linux-musl -static -Os -pthread -o magisk_mount magisk_mount.c
-# 其他阶段工具：probe.c / stage1_*.c / stage2_ks.c / stage34.c 等
+zig cc -target aarch64-linux-musl -static -Os -pthread -o stage2_ks stage2_ks.c
+zig cc -target aarch64-linux-musl -static -Os -o stage1_slide stage1_slide.c
+zig cc -target aarch64-linux-musl -static -Os -o stage1_scan3 stage1_scan3.c
+zig cc -target aarch64-linux-musl -static -Os -o probe probe.c
 ```
 
-`stage5.c` 包含：利用链（KernelSnitch → futex-PI UAF → pselect6 → `rb_erase` → `ashmem_misc.fops` 劫持 → configfs kR/W）→ 提权（`pid=0`、cred、SELinux permissive）→ root 命令服务 → 可选 KernelSU 加载（`NOH_KSU=1`）。
-符号偏移与结构体偏移见 `kit/dev/target_pack.h`、`docs/noh_an01_4.14.116_target.conf` 与 `docs/HANDOFF.md`。
+其中 `stage5.c` 为主控程序，集成环境校验、各阶段执行逻辑、后台命令守护服务及可选的 KernelSU 模块加载流程（通过 `NOH_KSU=1` 启用）。各独立工具的职责说明见 [`kit/probe/README.md`](../kit/probe/README.md)；目标固件的符号偏移与结构体参数定义于 `kit/dev/target_pack.h`、`docs/noh_an01_4.14.116_target.conf` 及 [`TARGET.md`](TARGET.md)。
 
-## 2. 安卓 App（`kit/app/`）
+## 2. Android 客户端（`kit/app/`）
 
-需要：
-- JDK 8+（`javac`，实测 JDK 23 使用 `--release 8`）
-- Android SDK：`platforms/android-37.0/android.jar`（或任意 ≥ API 28）
-- `build-tools`（实测 36.0.0：`d8.bat`、`aapt2.exe`、`zipalign.exe`、`apksigner.bat`）
-- 测试签名 keystore：`kit/app/keystore.jks`（口令 `android`，**仅测试用**）
+构建前置依赖：
+- JDK 8 及以上版本（实测使用 JDK 23 配合 `--release 8` 编译选项）
+- Android SDK 平台库（API Level ≥ 28，实测使用 `platforms/android-37.0/android.jar`）
+- Android SDK Build-Tools（实测版本 `36.0.0`，需包含 `d8`、`aapt2`、`zipalign` 与 `apksigner`）
+- 测试签名密钥库：`kit/app/keystore.jks`（口令为 `android`，仅用于本地构建测试）
 
 ```bash
 cd kit/app
@@ -34,15 +36,14 @@ BUILD_TOOLS="/d/ProgramData/AndroidStudio/build-tools/36.0.0" \
 bash build.sh
 ```
 
-`build.sh` 会自动创建 `assets/` 并从 `../probe`、`../ksu` 复制内嵌资产（`stage5`、`nohsu`、`magisk_mount`、`kernelsu_noh.ko`、`ksu_noh_cert.der`、`su`、`ksud`、`KernelSU_manager.apk`、`noh_ksu_modules.sh`、`noh_softreboot_log.sh`），编译 `MainActivity.java`、打包资源（`res/`）、签名输出 `NOH-Root.apk`。
-修改 `AndroidManifest.xml` 的 `versionCode`/`versionName` 后应同步更新 README/CHANGELOG。
+执行 `build.sh` 时会自动从 `../probe` 与 `../ksu` 收集运行期资产（包括 `stage5`、`nohsu`、`magisk_mount`、`kernelsu_noh.ko`、`ksu_noh_cert.der`、`su`、`ksud`、`KernelSU_manager.apk`、`noh_ksu_modules.sh` 及 `noh_softreboot_log.sh`）写入临时 `assets/` 目录，随后编译 `MainActivity.java`、打包 `res/` 资源并签名生成 `NOH-Root.apk`。若更新了 `AndroidManifest.xml` 中的 `versionCode` 或 `versionName`，请同步修订根目录 `README.md` 与 `CHANGELOG.md`。
 
-## 3. KernelSU 内核模块（`kit/ksu/src/` → `kernelsu_noh.ko`）
+## 3. KernelSU 内核模块（`kit/ksu/src/`）
 
-依赖：
-1. **内核源码树**：华为 4.14.116 baltimore（`Code_Opensource/kernel`，本仓库不随附，体积约 1.6GB）；
-2. **真机配置头**：`tools/kgen_noh/`（由真机 `/proc/config.gz` → `tools/config.txt` 生成，包含 `autoconf.h`/`bounds.h`/`timeconst.h` 等）；
-3. zig + openssl。
+构建 `kernelsu_noh.ko` 依赖以下组件：
+1. **目标内核源码树**：华为开源 Linux `4.14.116`（baltimore 分支 `Code_Opensource/kernel`，体积约 1.6 GB，需自行准备）。
+2. **设备内核配置头文件**：`tools/kgen_noh/`（基于真机 `/proc/config.gz` 导出的 `tools/config.txt` 生成，包含 `autoconf.h`、`bounds.h`、`timeconst.h` 等）。
+3. **编译与签名工具**：`zig` 与 `openssl`。
 
 ```bash
 cd kit/ksu/src
@@ -53,35 +54,35 @@ WORK=/tmp/ksu_noh_build \
 bash build_ksu.sh
 ```
 
-要点（详见 `kit/ksu/src/README.md` 与 `docs/HANDOFF.md §0.16`）：
-- `CONFIG_CFI_CLANG=y`：必须导出页对齐的 `__cfi_check` 桩（`extra.inc`）；
-- `CONFIG_MODVERSIONS=y`：`__versions` 放一条占位即可（`check_version()` 仅警告放行）；
-- `CONFIG_MODULE_SIG_FORCE=y`：自签 RSA-2048 证书做 CMS(PKCS#7) 签名并追加 `module_signature`；`stage5` 加载前临时把 `builtin_trusted_keys` 指向含证书的会话密钥环，加载后立即还原。
+内核配置适配要点（详见 [`kit/ksu/src/README.md`](../kit/ksu/src/README.md) 与 [`DESIGN.md`](DESIGN.md) §2.11）：
+- **`CONFIG_CFI_CLANG=y`**：需通过 `extra.inc` 导出 4 KB 页对齐的 `__cfi_check` 函数桩。
+- **`CONFIG_MODVERSIONS=y`**：在 `__versions` 段提供单条占位记录即可通过内核 `check_version()` 校验（仅产生非阻塞日志提示）。
+- **`CONFIG_MODULE_SIG_FORCE=y`**：构建脚本使用 RSA-2048 自签证书生成 CMS（PKCS#7 / SHA-512）分离签名并追加 `module_signature` 结构。
 
-签名证书为测试自签（`kit/ksu/ksu_noh_cert.pem` / `ksu_noh_key.pem` / `ksu_noh_cert.der`），如重新生成需同步更新 App 资产。
+测试证书与私钥存放于 `kit/ksu/ksu_noh_cert.pem`、`ksu_noh_key.pem` 及 `ksu_noh_cert.der`；若重新生成密钥对，须同步替换客户端打包资产中的 `.der` 证书文件。
 
-## 4. 脚本与编码约定
+## 4. 文件编码与换行符规范
 
-- PowerShell 脚本（`kit/*.ps1`）必须保存为 **UTF-8 with BOM + CRLF**（Windows PowerShell 5.1 需要 BOM 才能正确解析中文）。本仓库 `.gitattributes` 对 `*.ps1` 设为 `-text`（不做换行转换）。
-- 设备端 shell 脚本（`kit/ksu/*.sh`）必须为 **LF + UTF-8（无 BOM）**；尤其 `noh_softreboot_log.sh` 若为 CRLF，在设备 mksh 上会报错导致 App 导出日志回退 txt。
-- 修改 `noh_softreboot_log.sh` 后需同步更新 `kit/9-收集日志.ps1` 内嵌副本（见 HANDOFF §0.27）；如 App 也内置该脚本，需同步 `kit/app/assets` 后重建 APK。
+- **PowerShell 脚本（`kit/*.ps1`）**：必须保存为 **UTF-8 with BOM + CRLF**，以确保 Windows PowerShell 5.1 正确解析中文字符（`.gitattributes` 已将 `*.ps1` 标记为 `-text` 以禁止自动换行转换）。
+- **设备端 Shell 脚本（`kit/ksu/*.sh`）**：必须保存为 **UTF-8（无 BOM）+ LF**。若 `noh_softreboot_log.sh` 混入 CRLF，在设备端 `mksh` 中执行将报错，进而导致客户端导出日志时回退为纯文本模式。
+- **脚本副本同步**：修改 `kit/ksu/noh_softreboot_log.sh` 后，须同步更新 `kit/9-收集日志.ps1` 中的内嵌脚本内容，并重新执行 `kit/app/build.sh` 更新客户端安装包。
 
-## 5. 本地生成发布包
+## 5. 生成发布归档包
+
+在仓库根目录执行以下命令可在 `dist/` 下构建完整的 Release 资产：
 
 ```bash
 python3 tools/make_release_zip.py --tag v3.9.3 --out dist
-# 产出：
-#   dist/NOH-AN01-Kit-v3.9.3.zip / .tar.gz
-#   dist/NOH-Root-v3.9.3.apk
-#   dist/SHA256SUMS.txt
-#   dist/RELEASE_NOTES.md
 ```
 
-GitHub Actions 的 `.github/workflows/release.yml` 会在推送 `v*` tag 时执行同一脚本并自动创建 Release（需仓库 `Contents: Read and write` 权限）。
+输出文件包括 `NOH-AN01-Kit-v3.9.3.zip`、`NOH-AN01-Kit-v3.9.3.tar.gz`、`NOH-Root-v3.9.3.apk`、`SHA256SUMS.txt` 与 `RELEASE_NOTES.md`。推送 `v*` 标签时，GitHub Actions 工作流 `.github/workflows/release.yml` 将调用同一脚本自动创建版本发布（需开启仓库工作流的 `Contents: Read and write` 权限）。
 
-## 6. 验证 / 自检
+## 6. 仓库完整性校验
+
+提交代码或打包发布前，请运行自检脚本：
 
 ```bash
 python3 tools/check_repo.py
 ```
-检查项：必需文件齐全、无超大文件（>95MB）、PowerShell BOM/CRLF、shell 脚本 LF 与语法（`sh -n`）、Python 语法等。
+
+该脚本负责核验必需文件清单、单文件体积上限（95 MB）、PowerShell 脚本 BOM 头、Shell 脚本 LF 换行与 `sh -n` 语法检查，以及 Python 脚本编译语法。
