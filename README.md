@@ -29,27 +29,6 @@
 
 ---
 
-## 📸 截图
-
-<details>
-<summary>点击展开查看全部截图</summary>
-
-| 主页（v3.9.3） | 运行日志 / 命令栏（v3.9.3） |
-|---|---|
-| ![主页](docs/images/app-home.png) | ![运行日志](docs/images/app-log.png) |
-
-| Magisk 模式警告弹窗 | KernelSU 管理器 | Device Faker WebUI |
-|---|---|---|
-| ![Magisk 警告](docs/images/app-magisk-warning.png) | ![KernelSU 管理器](docs/images/ksu-manager.png) | ![Device Faker](docs/images/devicefaker-webui.png) |
-
-| 导出日志（v3.9.3） | 软重启按钮 |
-|---|---|
-| ![导出日志](docs/images/app-export.png) | ![软重启](docs/images/soft-reboot.png) |
-
-</details>
-
----
-
 ## 🚀 快速开始
 
 ### 方式 A：安卓 App（推荐，无需电脑）
