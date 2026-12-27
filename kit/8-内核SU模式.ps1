@@ -184,7 +184,7 @@ try { $dmesgOut = (& $adb -s $Serial shell "/data/local/tmp/nohsu < /data/local/
 # 安装 KernelSU 管理器（已打过补丁的 32302 APK）
 Say "正在安装 KernelSU 管理器 APK..." "Cyan"
 $instOut = (& $adb -s $Serial install -r $apk 2>&1 | Out-String)
-if ($instOut -match "INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match|INSTALL_FAILED_ALREADY_EXISTS") {
+if ($instOut -match "INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match|INSTALL_FAILED_ALREADY_EXISTS|INSTALL_FAILED_VERSION_DOWNGRADE|INSTALL_FAILED_PERMISSION_MODEL_DOWNGRADE") {
   & $adb -s $Serial uninstall me.weishu.kernelsu | Out-Null
   $instOut = (& $adb -s $Serial install $apk 2>&1 | Out-String)
 }

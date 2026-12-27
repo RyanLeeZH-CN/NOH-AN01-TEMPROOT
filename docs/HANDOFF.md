@@ -1385,3 +1385,26 @@ C. 或直接 patch SELinux 为 permissive（现在有任意内核读写+slab 读
 - 补丁脚本：`NOH-AN01-Kit/ksu/src/patch_kernelsu_manager.py`（同步至仓库 `kit/ksu/src/patch_kernelsu_manager.py`，可复现 APK 内 manifest/libksud/dex 修改）。
 - 已同步 GitHub（`NOH-AN01-TempRoot`）：`kit/ksu/KernelSU_manager.apk`、`docs/HANDOFF.md`、`kit/说明.md`、`kit/ksu/src/patch_kernelsu_manager.py`、README/CREDITS/CHANGELOG；按用户要求删除 README 截图段（远端已删）并删除 `docs/images/*.png` 截图源文件（保留 `logo.svg`）。
 - 当前设备：脚本 8 KernelSU 模式已 Root（kernelsu_noh Live，lspd/zygote 激活）；勿 force-stop stage5/App。
+
+---
+
+## 0.29 本轮（2026-12-27 续24）：需要超级用户/模块页 → 回退 KernelSU 管理器 v3.1.0（32302）✅
+
+- 用户要求：「需要超级用户/模块页。评估回退3.1版本还是继续修改的工程量，选择其一完成目的。」
+### 1) 方案评估
+- 继续改 v3.3.2 管理器：新版 `Natives.isFullFeatured()` 要求 `kernelUAPIVersion == managerUAPIVersion`（管理器常量 7），且 JNI `getSuperuserCount/getAllowList` 使用 `KSU_IOCTL_NEW_GET_ALLOW_LIST`（IOWR 新布局）、超管/设置使用新 `app_profile` 结构与 `KSU_IOCTL_GET_UID_POLICY_SNAPSHOT/EVENT_FD` 等 UAPI 7 命令；当前 `kernelsu_noh.ko` 为 uapi6，仅有 legacy 6/7/11/12 等 ioctl。要解锁完整页需同时改 `libkernelsu.so` JNI + 内核模块协议（重新编译/签名/加载 LKM），属内核通信层改造，工作量和真机风险都大。
+- 回退 v3.1.0：CDY 的 `KernelSU_v3.1.0_32302_cdy.apk` 使用 legacy uapi6 ioctl，之前已真机验证超级用户/模块页/授权开关正常；与现有 `kernelsu_noh.ko` 完全匹配。工程量最小、可立即恢复目的。
+- 决定：回退 v3.1.0（保留 v3.3.2 补丁 APK 与 `patch_kernelsu_manager.py` 作为以后升级 LKM uapi7 的参考，不放入 kit）。
+### 2) 实施
+- `NOH-AN01-Kit/ksu/KernelSU_manager.apk`、`NOH-AN01-Kit/app/assets/KernelSU_manager.apk` 恢复为 v3.1.0（32302 补丁版）：7,911,818 B，sha256 `d17e753d06a0f2db4b6950c50ffa5f59c125ab2e57cf1feb9febb6fe861dc828`。
+- `8-内核SU模式.ps1` 安装失败回退正则增加 `INSTALL_FAILED_VERSION_DOWNGRADE|INSTALL_FAILED_PERMISSION_MODEL_DOWNGRADE`（若设备上装过 v3.3.2，会先 uninstall 再装 v3.1.0），保持 UTF-8 BOM+CRLF。
+- 真机降级安装：`adb install -r -d NOH-AN01-Kit/ksu/KernelSU_manager.apk` → Success（versionCode 32302 / v3.1.0）。
+### 3) 真机验证（Android 10，脚本 8 KernelSU root）
+- 首页：正常工作中 版本 32302，超级用户 2，模块 3，管理器版本 v3.1.0 (32302)。
+- 超级用户页：正常列出 MT管理器/SHELL/58同城/Edge/Link Now/NOH Root/QQ浏览器，ROOT 标签正常。
+- 模块页：正常列出 Device Faker v1.7.0、LSPosed v2.2.3 (7982)、Zygisk Next 1.5.3（Root: ✅KernelSU 32302）并可开关/卸载。
+- 截图：`_work/ksu_new/screen_old_manager_home.png`、`screen_old_superuser.png`、`screen_old_modules.png`。
+### 4) 产物/同步
+- kit/仓库 `kit/ksu/KernelSU_manager.apk` = v3.1.0 sha256 `d17e753d…`；v3.3.2 补丁包保留 `_work/ksu_new/KernelSU_v3.3.2_32767_noh.apk`（sha256 `4eed4da4…`），`kit/ksu/src/patch_kernelsu_manager.py` 保留作参考。
+- 仓库 README/CREDITS/CHANGELOG/说明 同步改为当前使用 v3.1.0 管理器，并记录 v3.3.2 仅适用于 uapi7 内核的限制；`kit/8-内核SU模式.ps1` 同步降级安装兜底。
+- 当前设备：v3.1.0 管理器已安装并前台，KernelSU uapi6 root 正常（kernelsu_noh Live），LSPosed/Zygisk 模块正常。

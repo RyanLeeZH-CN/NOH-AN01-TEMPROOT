@@ -3,7 +3,15 @@
 本项目所有重要变更记录于此。版本号以 `NOH-Root.apk` / Git tag 为准。
 完整开发日志（含真机实测、根因分析、偏移与证据）见 [`docs/HANDOFF.md`](docs/HANDOFF.md)。
 
-## KernelSU 管理器 v3.3.2（2026-12-27）
+## 回退 KernelSU 管理器到 v3.1.0（2026-12-27）
+
+- 需求：恢复**超级用户页**与**模块页**。评估：v3.3.2 管理器完整功能依赖内核 UAPI 7（`NEW_GET_ALLOW_LIST`、`GET_UID_POLICY_SNAPSHOT/EVENT_FD`、新 app_profile 布局等），当前 `kernelsu_noh.ko` 为 UAPI 6，继续改需同时改造 `libkernelsu.so` JNI 与 LKM 通信协议，工作量和真机风险大；决定**回退 v3.1.0（32302）管理器**。
+- `kit/ksu/KernelSU_manager.apk` 恢复为 v3.1.0 补丁版（7,911,818 B，sha256 `d17e753d06a0f2db4b6950c50ffa5f59c125ab2e57cf1feb9febb6fe861dc828`）；`8-内核SU模式.ps1` 增加 `INSTALL_FAILED_VERSION_DOWNGRADE` 卸载重装兜底。
+- 真机验证（Android 10，脚本 8 root）：首页「工作中 32302 / 超级用户 2 / 模块 3」，超级用户页与模块页（Device Faker / LSPosed / Zygisk Next）正常显示并可操作。
+- v3.3.2 补丁 APK 与 `kit/ksu/src/patch_kernelsu_manager.py` 仅保留作后续 LKM 升 UAPI 7 的参考，不再作为 kit 管理器。
+- 已删除 README 截图章节与 `docs/images/*.png` 截图源文件（保留 `logo.svg`）。
+
+## KernelSU 管理器 v3.3.2（2026-12-27）（后续已回退，见上）
 
 - 新增 KernelSU v3.3.2（versionCode 32767）管理器 Android 10 兼容补丁版 `kit/ksu/KernelSU_manager.apk`（sha256 `4eed4da4756ca79ceee94797e7fd438c56256aa7cdf080fc8d0a9139c76ff7c1`，14,890,088 B，minSdk 29，CDY debug key 重签；`kit/ksu/src/patch_kernelsu_manager.py` 可复现）。
 - `lib/arm64-v8a/libksud.so` 两处 `reboot` syscall 获取驱动 fd 改为 `prctl(0xdeadbeef,100,&fd,0,0)`，避开 App seccomp SIGSYS。
