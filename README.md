@@ -21,11 +21,11 @@
 | 功能 | 说明 |
 |---|---|
 | **App 一键 Root（推荐）** | `NOH-Root.apk` v3.9.3（Android 10，无需电脑）：Material 浅色 UI、底部导航（主页/运行日志）、双模式卡片、设备详情、命令框、重启/软重启按钮、一键导出诊断日志 |
-| **KernelSU 模式** | 利用链 → 加载 `kernelsu_noh.ko`（真源码编译，处理 CFI / MODVERSIONS / MODULE_SIG_FORCE）→ sucompat + KernelSU 管理器 v3.1.0 → 名单持久化 `.allowlist`（跨重启保留）→ 模块自动激活（ksud 三阶段 / LSPosed / Zygisk Next）→ **软重启**（保留 LKM/payload，新模块立刻生效） |
+| **KernelSU 模式** | 利用链 → 加载 `kernelsu_noh.ko`（真源码编译，处理 CFI / MODVERSIONS / MODULE_SIG_FORCE）→ sucompat + KernelSU 管理器 v3.3.2（32767 Android 10 兼容补丁版）→ 名单持久化 `.allowlist`（跨重启保留）→ 模块自动激活（ksud 三阶段 / LSPosed / Zygisk Next）→ **软重启**（保留 LKM/payload，新模块立刻生效） |
 | **Magisk 模式** | root daemon（Unix socket）+ overlayfs 全局 `/system/bin/su`（Magisk 式）+ `/data/adb/magisk|modules` 布局；App 选此模式会弹缺陷警告 |
 | **PC 一键脚本** | `kit/1-体检.ps1` … `kit/9-收集日志.ps1`：只读体检、KASLR 泄漏、`stage5` 利用链、KernelSU 模式、root 命令、日志采集（只需 adb） |
 | **诊断 / 日志** | App「导出日志」+ `9-收集日志.ps1`：采集 boot_id / props / ps / `.ksumod.out` / lspd / zygisk / dmesg / logcat / pstore / hashes 等打包为 `noh_log_*.tgz` |
-| **完整源码与构建记录** | `kit/probe/*.c`（提取链）、`kit/ksu/src/*`（KernelSU LKM）、`kit/app/`（App）、`tools/`（逆向脚本）、[`docs/HANDOFF.md`](docs/HANDOFF.md)（§0.1–§0.27 全量开发日志/偏移/证据） |
+| **完整源码与构建记录** | `kit/probe/*.c`（提取链）、`kit/ksu/src/*`（KernelSU LKM）、`kit/app/`（App）、`tools/`（逆向脚本）、[`docs/HANDOFF.md`](docs/HANDOFF.md)（§0.1–§0.28 全量开发日志/偏移/证据） |
 
 ---
 
@@ -73,19 +73,19 @@ NOH-AN01-TempRoot/
 ├─ README.md / CHANGELOG.md / DISCLAIMER.md / CREDITS.md / LICENSE
 ├─ kit/                          # 可直接使用的工具包（Release 打包来源）
 │  ├─ 1-体检.ps1 … 9-收集日志.ps1
-│  ├─ 说明.md                    # 中文详细使用说明（含 §0.21–§0.27 排障/日志定位表）
+│  ├─ 说明.md                    # 中文详细使用说明（含 §0.21–§0.28 排障/日志定位表与 KernelSU 管理器升级说明）
 │  ├─ NOH-Root.apk               # v3.9.3（versionCode 15）
 │  ├─ app/                       # App 源码（MainActivity.java / Manifest / build.sh / res 图标与主题 / keystore）
-│  ├─ ksu/                       # KernelSU 资产与脚本 + src/（ksu_noh.c / extra.inc / build_ksu.sh）
+│  ├─ ksu/                       # KernelSU 资产与脚本 + src/（ksu_noh.c / extra.inc / build_ksu.sh / patch_kernelsu_manager.py）
 │  ├─ probe/                     # 利用链与阶段工具 C 源码 + 可执行文件（stage5 等 + ks/ 头文件）
 │  ├─ dev/                       # target_pack.h / target.conf / kallsyms 符号表
 │  └─ 报告/                      # 真机验证文本报告（截图与大 dump 不随仓库分发）
 ├─ docs/
-│  ├─ HANDOFF.md                 # 完整开发日志 §0.1–§0.27（根因/偏移/真机验证/产物哈希）
+│  ├─ HANDOFF.md                 # 完整开发日志 §0.1–§0.28（根因/偏移/真机验证/产物哈希）
 │  ├─ NOH-AN01-4.14.116-port-plan.md
 │  ├─ noh_an01_4.14.116_target.conf
 │  ├─ BUILDING.md                # 从源码构建 App / 模块 / 利用链
-│  └─ images/                    # README 截图与 logo
+│  └─ images/                    # logo.svg（App 图标源文件；截图已删除）
 ├─ tools/                        # 逆向/分析辅助脚本（disas.py / emuhash.py / 滑窗检测 / patch_* 等）+ kgen_noh 头文件
 └─ .github/                      # Release 工作流（tag v* 自动打包）与 Issue/PR 模板
 ```
@@ -130,6 +130,7 @@ CVE-2026-43499 (GhostLock) 4.14.116 移植
 - **触发竞态**：§0.19 优化后最终版实测 5/5 PASS，但仍可能偶发失败/自动重启；等待 40–60 秒自动恢复后重试即可。干净未命中（`MISMATCH`/`stage5 FAIL`）不会 panic。
 - **不能杀持有者**：成功后不要 `kill` stage5 / root daemon、不要 force-stop App，否则会内核崩溃重启；切换模式用「重启手机」。
 - **KernelSU 模块**：LSPosed/Maple 场景可能需要完整重启一次（`persist.mygote.ss.disable=1`）；软重启会结束并重开 App（root 仍保留，重开会自动识别已 Root）。
+- **KernelSU 管理器 v3.3.2**：内核需 UAPI 7 才解锁完整界面；当前 `kernelsu_noh.ko` 为 UAPI 6，管理器显示「工作中 [越狱模式]」与「需要更新内核」，仅主页可用（root/su/LKM 正常）。
 - **Device Faker WebUI**：系统 WebView 为 Chromium 78（10.0.0.311）时需 Chrome78 补丁；本版本假定 WebView 已升级（如 12.1.2.326），不再内置补丁（旧补丁流程见 HANDOFF §0.23–§0.25）。
 - **设备状态**：`/data/adb` 权限会被 KernelSU 方案改为 `0711`、`/data/adb/ksu` `0700`、`/data/adb/su` `0755`（持久化在 /data，对 Magisk 方案无影响）。
 - 更多排障见 `kit/说明.md` 末节日志定位表。
@@ -150,6 +151,7 @@ probe/stage5           149bb1106d491593055bbd72853290539fc925f81d526087c84b9b929
 ksu/kernelsu_noh.ko    dea7ccb36696cf3e7e42def830779b196d550ca755e77c12d9e7ac4c1e1edff6
 ksu/noh_ksu_modules.sh 587f2bed35485fdb4fa3401d1738a8fdeac9cad6d3c331b02ede68de976261b2
 ksu/noh_softreboot_log.sh 3717a75f0cce5cd3188ddc7fd3074f7129bbd79dcb31f3a3872093a9ca33b958
+ksu/KernelSU_manager.apk 4eed4da4756ca79ceee94797e7fd438c56256aa7cdf080fc8d0a9139c76ff7c1  (14,890,088 B)
 ```
 
 ---
@@ -176,7 +178,7 @@ ksu/noh_softreboot_log.sh 3717a75f0cce5cd3188ddc7fd3074f7129bbd79dcb31f3a3872093
 **NOH-AN01-TempRoot** is a temporary (reboot-losing) root toolkit for the Huawei NOH-AN01 (Mate 40 Pro, Kirin 9000, Android 10, Linux 4.14.116, EMUI 11.0.0.192), based on a port of CVE-2026-43499 (GhostLock) plus a KernelSU-compatible LKM and an Android app.
 
 - **NOH-Root.apk v3.9.3**: one-tap root (KernelSU mode recommended / Magisk-overlayfs mode), device details, command box, soft reboot, log export, Material UI with bottom navigation.
-- **KernelSU LKM**: allowlist persistence across reboots (`.allowlist`), automatic module activation (ksud post-fs-data/services, LSPosed, Zygisk Next), soft reboot without losing root.
+- **KernelSU Manager v3.3.2** (patched for Android 10, limited home-only mode with uapi6 LKM); allowlist persistence across reboots (`.allowlist`), automatic module activation (ksud post-fs-data/services, LSPosed, Zygisk Next), soft reboot without losing root.
 - **PC scripts** (`kit/*.ps1`): staging/leak/exploit/KernelSU one-click flows and a one-click log collector (`9-收集日志.ps1`).
 - Temporary root only — reboot restores the device; no flashing; tested on a single owned test device only. Use at your own risk; see [`DISCLAIMER.md`](DISCLAIMER.md).
 

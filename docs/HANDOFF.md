@@ -1344,3 +1344,44 @@ C. 或直接 patch SELinux 为 permissive（现在有任意内核读写+slab 读
 "`）。
   4) 采集脚本对 logcat（10s/6s）和 dumpsys（8s）加 `timeout`：本机 logd 偶发 logcat -d 阻塞，之前会卡死导出；加保护后 09_logcat_*.txt 为空但导出正常完成。
   5) 产物：`NOH-AN01-Kit/NOH-Root.apk` v3.9.3 sha256 `dfc776a511511f89676161f51ca2890bdbc1851a5d60dcaf05dc331c6af269e5`；报告 `报告/阶段6_App_v3.9.3_root导出日志测试_20261227.txt`。
+
+---
+
+## 0.28 本轮（2026-12-27 续23）：KernelSU 管理器 v3.3.2（32767）Android 10 / LKM 适配补丁 ✅
+
+- 用户新增 `KernelSU_v3.3.2_32767-release.apk` 与 `KernelSU-main/` 源码（源码 manager `androidMinSdkVersion=31`、`KERNEL_SU_UAPI_VERSION=7`；新管理器 Compose UI 只在 API 31+ 构建；`libksud.so` 二进制 Note 为 r29 但 `minSdk=31`）。
+- 目标：把新版管理器改到 NOH（Android 10 / API 29 / kernelsu_noh uapi 6）可安装、可启动、libksud 不走被 app seccomp 禁掉的 reboot syscall。
+### 1) APK 补丁（arm64-v8a / classes.dex / AndroidManifest.xml）
+- `AndroidManifest.xml` 二进制 AXML：`minSdkVersion 31 → 29`（文件偏移 `0x17d8`，data `0x1f→0x1d`）。
+- `lib/arm64-v8a/libksud.so`：新版有两处 `reboot(142, 0xdeadbeef, 0xcafebabe, 0, &fd)` 获取 `[ksu_driver]`：
+  - vaddr `0x3a0940..0x3a0964`（内联 `svc #0`）：重写 10 条指令为 `prctl(0xdeadbeef,100,&fd,0,0)`（`mov w8,#0xa7; svc #0`）。
+  - vaddr `0x3b9284..0x3b92a8`（`bl syscall@plt`）：重写为 `prctl@plt`（`0x512710`）。
+  - 两处均保留 fd 初值 `-1` 与后续 `ldr w0,[sp,#0xb90/x29,#0x1c]`；其余 `libksud --version`/`debug info` 在真机正常。
+- `classes.dex` 的 Android 10/API29 降级补丁（源码级原因来自 minSdk31 时 R8 折叠掉了 API 版本分支）：
+  - `oa1.a(Context)I`：`Configuration.fontWeightAdjustment`(API31) → 返回 0。
+  - `eh5.c(View,sl5)`：去掉 `WindowInsetsAnimation$Callback`/`tl5` 引用 → 直接 return。
+  - `yl3.B(Display,I)`：`Display.getRoundedCorner` → 返回 null；`hg5`/`kn4` 两处 `WindowInsets.getRoundedCorner` 调用 → null。
+  - `lm5.a(I)I`、`mm5.a(I)I`：`WindowInsets$Type` 位映射改为返回原掩码（`v4`/`v5`）；`sw4.a()` 返回 512（systemOverlays）；`nm5` 构造器强制实例化 `fm5`（Impl29，而非 hm5/Impl30），`cm5.I` visible insets 异常 → 返回 null。
+  - `vh4.onChildViewAdded`：`android.window.SplashScreenView`(API31) → no-op。
+  - `t14.y`：跳过第二次 `Window.setDecorFitsSystemWindows`(API30)；`dx0.a` 尾部 `WindowInsetsController` 外观设置跳过；`be3(Window,qj2)` 不再调 `Window.getInsetsController`（置 null，走旧 Window systemUiVisibility 路径）；`pi2.u` 直接返回 Unit。
+  - `bh0.a` 直接返回原 WindowInsets；`bh0.b` no-op；`bh0` 构造跳过 `zg0`（WindowInsetsAnimation$Callback 子类），`bh0.g` 字段类型改为 Object；`jr2.h` 跳过 `setWindowInsetsAnimationCallback`。
+  - `lf.a/lf.c`：`ViewTranslationCallback` 清理/设置跳过并 return；`10f554` 去掉 `View.setImportantForContentCapture`(API30)；`pm5.b` 的 `DisplayCutout.getCutoutPath`(API31) → null。
+  - `yz4.e`：改委托 `bn5.f` 单例；`bn5.e` 重写为 `Context.getResources().getConfiguration().screenWidthDp/screenHeightDp * DisplayMetrics.density` + `Rect + wm5`（code_item registers_size 3→5，45/50 units），替代 `WindowManager.getCurrentWindowMetrics`(API30)。
+  - `ea0.c` 返回 null；`kk1.l` 跳过 `RenderNode.setRenderEffect`(API31)；`jf.a`（`View.isShowingLayoutBounds` API30）→ false。
+  - 全部 40 处 `java.util.Objects.checkIndex(II)I`（API30、返回值均未使用）invoke 置 nop。
+  - 重新计算 classes.dex SHA-1 signature 与 Adler32 checksum。
+- 重签：zipalign -p 4 + apksigner v1/v2/v3，复用 CDY 测试 key（`CN=KernelSU CDY`，与旧管理器相同签名，`adb install -r` 直接覆盖成功）。
+### 2) 真机结果（NOH-AN01，Android 10）
+- 安装：`Success`；启动无崩溃；未 Root 时首页正常显示 管理器版本 v3.3.2 (32767-7)/内核版本 4.14.116（“不支持 KernelSU…只支持 GKI 内核”=无驱动状态）。
+- 脚本 8 (`8-内核SU模式.ps1 -NoReboot`) 取得 KernelSU root PASS（kernelsu_noh Live ver=32302、sucompat uid=0、LSPosed/Zygisk 激活）。
+- Root 后打开新版管理器：正常显示「工作中 [越狱模式] 版本：32302-0」、管理器版本 v3.3.2 (32767-7)、内核版本 4.14.116；无崩溃/SIGSYS。
+  - 顶部红条「需要更新内核」：新版管理器 `KERNEL_SU_UAPI_VERSION=7`，本模块 uapi=6（且模块 GET_INFO_LEGACY 仅 `copy_to_user(...,12)` 致 uapi_version 读出 0）→ `Natives.isFullFeatured()` false，进入限制模式（仅主页，无底部导航/超级用户/模块页）；root 本身不受影响。
+- 已打补丁 `libksud.so` 真机执行：`ksud 3.3.2 (uapi: 7)`；`debug info` → version 32302, flags 0x7, uapi_version 0, lkm true, late_load true；RC=0，无 seccomp SIGSYS。
+- 限制：若要让新版管理器解锁完整功能，需要把 `kernelsu_noh.ko` 从 uapi6 升到 uapi7（新增 `NEW_GET_ALLOW_LIST`、`GET_UID_POLICY_SNAPSHOT/EVENT_FD` 等 ioctl 与 UID policy 模型），不在本轮“改安装包”范围内；旧管理器 v3.1.0 备份在 `_work/ksu_new/KernelSU_manager_v3.1.0_32302_cdy.apk`。
+### 3) 产物/哈希
+- `NOH-AN01-Kit/ksu/KernelSU_manager.apk` = `NOH-AN01-Kit/app/assets/KernelSU_manager.apk` = `_work/ksu_new/KernelSU_v3.3.2_32767_noh.apk`：
+  `KernelSU v3.3.2`（versionCode 32767，minSdk 29，CDY debug key），14,890,088 B，sha256 `4eed4da4756ca79ceee94797e7fd438c56256aa7cdf080fc8d0a9139c76ff7c1`。
+- 原始未改包：`KernelSU_v3.3.2_32767-release.apk`（sha256 `6ec8cf9b…`，minSdk 31 / 官方签名）。
+- 补丁脚本：`NOH-AN01-Kit/ksu/src/patch_kernelsu_manager.py`（同步至仓库 `kit/ksu/src/patch_kernelsu_manager.py`，可复现 APK 内 manifest/libksud/dex 修改）。
+- 已同步 GitHub（`NOH-AN01-TempRoot`）：`kit/ksu/KernelSU_manager.apk`、`docs/HANDOFF.md`、`kit/说明.md`、`kit/ksu/src/patch_kernelsu_manager.py`、README/CREDITS/CHANGELOG；按用户要求删除 README 截图段（远端已删）并删除 `docs/images/*.png` 截图源文件（保留 `logo.svg`）。
+- 当前设备：脚本 8 KernelSU 模式已 Root（kernelsu_noh Live，lspd/zygote 激活）；勿 force-stop stage5/App。

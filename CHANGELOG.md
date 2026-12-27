@@ -3,6 +3,14 @@
 本项目所有重要变更记录于此。版本号以 `NOH-Root.apk` / Git tag 为准。
 完整开发日志（含真机实测、根因分析、偏移与证据）见 [`docs/HANDOFF.md`](docs/HANDOFF.md)。
 
+## KernelSU 管理器 v3.3.2（2026-12-27）
+
+- 新增 KernelSU v3.3.2（versionCode 32767）管理器 Android 10 兼容补丁版 `kit/ksu/KernelSU_manager.apk`（sha256 `4eed4da4756ca79ceee94797e7fd438c56256aa7cdf080fc8d0a9139c76ff7c1`，14,890,088 B，minSdk 29，CDY debug key 重签；`kit/ksu/src/patch_kernelsu_manager.py` 可复现）。
+- `lib/arm64-v8a/libksud.so` 两处 `reboot` syscall 获取驱动 fd 改为 `prctl(0xdeadbeef,100,&fd,0,0)`，避开 App seccomp SIGSYS。
+- `classes.dex` 降级 Compose/AndroidX 的 API 30/31 调用（WindowInsets.Type/Animation、RoundedCorner、RenderEffect、WindowMetrics、ContentCapture/Translation、View.isShowingLayoutBounds、Objects.checkIndex 等）。
+- 真机（Android 10，脚本 8 KernelSU root）可安装启动，显示「工作中 [越狱模式] 版本：32302-0」/ 管理器版本 v3.3.2 (32767-7)；因 LKM 仍为 UAPI 6，管理器进入限制模式（仅主页并提示「需要更新内核」），完整界面需内核模块升级 UAPI 7。
+- 删除 README 截图章节及 `docs/images/*.png` 截图源文件（保留 `logo.svg`）。
+
 ## v3.9.3 — 2026-12-27
 
 App `versionCode 15`，APK sha256 `dfc776a511511f89676161f51ca2890bdbc1851a5d60dcaf05dc331c6af269e5`。
