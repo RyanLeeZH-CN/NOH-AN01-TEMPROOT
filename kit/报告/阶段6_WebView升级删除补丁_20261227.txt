@@ -1,0 +1,11 @@
+NOH-AN01 WebView 升级后删除 WebUI 补丁记录
+时间：2026-12-27 15:35
+- 系统 WebView：com.huawei.webview 12.1.2.326（原 10.0.0.311 / Chromium 78）
+- Device Faker 已恢复官方原版 webroot（/data/adb/device_faker_webroot_orig.tgz 还原，index.html 含 parsed?.theme，JS 未转译）；
+  新 WebView 下直接打开 Device Faker WebUI 正常显示（截图 阶段6_DeviceFaker_WebUI_新版WebView_20261227.png）。
+- 已删除设备端全部补丁文件：/data/adb/ksu/bin/{webui_patch,esbuild}、/data/adb/ksu/device_faker_webroot_chrome78.tgz、
+  各模块 webroot 的 .chrome78_patched/_chrome78_polyfill.js、/data/adb/device_faker_webroot_orig.tgz、/data/adb/zygisksu_webroot_orig.tgz 及 /data/local/tmp 残留。
+- 已从 noh_ksu_modules.sh、noh_ksu_deploy.sh、8-内核SU模式.ps1、app/build.sh、MainActivity.java 移除补丁逻辑/资产；
+  工具包删除 ksu/webui_patch、ksu/esbuild_arm64、ksu/device_faker_webroot_chrome78.tgz、ksu/src/webui_patch.c。
+- NOH-Root.apk v3.8（versionCode 11，已安装），sha256 45d88a502b9f907522a6bf1fbf85ef6e3cafe0b724fb0bbf3ec60177beafa6d2。
+- 当前设备：KernelSU 已 Root（脚本 8），root 命令服务在线，LSPosed lspd 运行，Zygisk Next zygote_states:3 / inject_state:1，Device Faker GUI 正常。

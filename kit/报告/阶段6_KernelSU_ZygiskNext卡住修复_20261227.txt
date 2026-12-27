@@ -1,0 +1,68 @@
+NOH-AN01 安装 Zygisk Next 后 App 卡在 “正在部署 /data/adb 与 KernelSU 管理器” —— 排查与修复报告
+时间：2026-12-27
+设备：NOH-AN01 / 2FD0221427000230 / Linux 4.14.116
+
+一、现象
+- 安装 Zygisk Next 1.5.3 (880-22a1bf5-release) 后重启，打开 NOH Root App 一键启动 KernelSU：
+  利用链成功（NOH_KSU_LOADED / NOH_ROOT_READY），但 UI 一直停在状态“正在部署…”（副标题“部署 /data/adb 与 KernelSU 管理器”）。
+- 此时 root 服务本身可用（手工 `echo id | nohsu` 有输出），App 部署线程卡住。
+
+二、根因
+1. App 部署时 `rootCmd("NOH_NO_ZYGOTE=1 sh noh_ksu_modules.sh ...")` 通过 root 命令服务的 Unix socket 通信，客户端读直到 EOF。
+2. 该脚本里 `ksud post-fs-data` 执行 Zygisk Next 的 `post-fs-data.sh`，启动 `zygiskd daemon`；
+   daemon 继承了调用链上的 fd 0/1/2（stdin 即 root 命令 socket），并未自己 setsid/关 fd。
+3. 脚本与 shell 退出后，root daemon 已 `close(c)`，但 zn-daemon（pid 10940，comm=zn-daemon）仍持有
+   `socket:[75330]`（`/proc/10940/fd/0 -> socket:[75330]`，对应 `/proc/net/unix` 的 `/data/local/tmp/noh_root.sock` 连接），
+   导致 App 线程（Thread-5）永远阻塞在 `unix_stream_read_generic`，UI 永远停在“正在部署…”。
+4. 同时发现 App 模式无法直接 `setprop ctl.restart zygote`：App 与 noh_agent 同处 zygote64 的进程组（pgrp=690），
+   重启 zygote 会把 agent 连带杀死 → payload 页丢失 → 内核 panic/重启（实测 ADB_DEAD，设备重启）。
+   因此要真正激活 Zygisk Next（需重启 zygote 让 init 的 execve hook 注入新 zygote），必须先让 stage5 脱离 App 进程组。
+
+三、修复
+1. `NOH-AN01-Kit/ksu/noh_ksu_modules.sh`
+   - 脚本开头 `exec </dev/null`，所有 `ksud` 调用 `</dev/null >/dev/null 2>&1`，保证后台守护进程不继承客户端 socket（fd 0/1/2 全部指向 /dev/null）。
+   - 新增 Zygisk 检测（`/data/adb/modules/zygisksu` 未 disable/remove）：
+     `ksud post-fs-data → services → boot-completed` 后，若需要激活 Zygisk Next：
+       * 默认（脚本 8）：执行 `setprop ctl.restart zygote`（等待新 system_server，最多 3 次重试），再输出 `zygiskd status` 的 `zygote_states` / `inject_state`。
+       * `NOH_NO_ZYGOTE=1`（App 部署阶段）：仅输出 `NEED_ZYGOTE_RESTART=1` + `ZYGOTE_RESTART_DEFERRED`，由 App 在完成部署/管理器安装/UI 更新后自行调度重启。
+   - LSPosed 分支保留 CDY 顺序（ART/Maple 检查、lspd 等待 8s、zygote 重启重试、bridge 日志），同样先输出 NEED_ZYGOTE_RESTART 再延迟。
+2. `NOH-AN01-Kit/probe/stage5.c`（重新编译 `probe/stage5`）
+   - stage5 主进程启动时调用 `setsid()`（App 模式下从 zygote/App 进程组脱离；script 8 已是 setsid，失败无害）。
+   - root 命令守护进程 `root_daemon_main()` 开头 `signal(SIGPIPE, SIG_IGN)` + `setsid()`：
+     即使 App/zygote 被杀、客户端连接断开，root 守护进程也不会因 SIGPIPE 退出，并继续存活提供 root socket。
+3. `NOH-AN01-Kit/app/MainActivity.java`（App v3.4 / versionCode 7）
+   - 部署阶段以 `NOH_NO_ZYGOTE=1` 运行模块脚本；解析输出 `NEED_ZYGOTE_RESTART=1`。
+   - 完成部署、安装 KernelSU 管理器、显示「已 Root · KernelSU 模式 ✓」后：
+     Toast + 日志提示「正在重启系统界面以激活 Zygisk Next/LSPosed，完成后请重新打开本 App」，
+     随后通过 root 服务后台执行 `(sleep 2; setprop ctl.restart zygote) </dev/null >/dev/null 2>&1 &`。
+   - zygote 重启会结束 App 进程，但 stage5/root daemon 已脱离进程组继续存活；重新打开 App 后 `probeSocket()` 识别为已 Root。
+4. `8-内核SU模式.ps1`：模块激活调用同样采用 `</dev/null >/tmp/.ksumod.out 2>&1; cat ...`，避免任何后台 daemon 占用 root 命令 socket；脚本 8 下同步等待 zygote 重启完成后再做验证。
+
+四、真机验证（2026-12-27 14:04–14:11）
+1. 修复卡住：
+   - App 模式启动后部署完成，显示「已 Root · KernelSU 模式 ✓」，日志含 `[KernelSU 模块激活]`（含 `NEED_ZYGOTE_RESTART=1` / `ZYGOTE_RESTART_DEFERRED`）、管理器安装成功、自检通过。
+   - `ps`：noh_agent / root daemon 状态 `Ss`（独立 session）；zn-daemon PPID=1，`/proc/<zn>/fd/0` 不再指向 root socket。
+2. 自动激活 Zygisk Next：
+   - App 完成部署约 3s 后提示并调度 zygote 重启；设备不重启，ADB 不掉线，root socket 存活（`echo id | nohsu` → `uid=0(root)`）。
+   - 重启后：zygote64/zygote/zygote_secondary 的 `/proc/<pid>/maps` 均出现 `libzygisk`；
+     `zygiskd status`：`zygote_states:3`（`zygote_state_0/1/2` 全 success=1）、`inject_state:1`、`root_status:✅KernelSU (32302)`；
+     另有 `zn-nsdaemon-zygote` / `zn-nsdaemon-zygote_secondary` 运行。
+   - 重新打开 App：显示「已 Root · KernelSU 模式 ✓」，日志「[已检测到本次开机已激活 KernelSU 模式]」。
+3. 脚本 8 端到端：
+   - `8-内核SU模式.ps1 -NoReboot` PASS；
+   - 报告 `阶段6_KernelSU_20261227_141125.txt` 中 `--- KernelSU 模块激活 ---`：
+     `ACTIVE_MODULES=1: zygisksu` / `ZYGISK_DETECTED=/data/adb/modules/zygisksu` / `KS_PFD_RC=0` / `KS_SVC_RC=0` / `KS_BC_RC=0` /
+     `ZYGOTE_RESTART_ATTEMPT=1 old_ss=1485` / `NEW_SYSTEM_SERVER=11165` / `zygote_states:3` / `inject_state:1` / `MODULES_DONE`；
+   - 随后 verify 仍 PASS（uid=0、CapEff 满、`3.1.0:KernelSU`、模块行存在、VERIFY_DONE）。
+4. 兼容性回归：
+   - 无活动模块时脚本输出 `NO_ACTIVE_MODULES` 并跳过（上轮已测）；
+   - 名单持久化逻辑未改动，重启后仍可恢复 `/data/adb/ksu/.allowlist`。
+
+五、产物/哈希
+- `NOH-AN01-Kit/probe/stage5`（v19：setsid + root daemon 忽略 SIGPIPE/脱离会话）：110,008 B，
+  sha256 `88390fa36253a33962a18f7791488a5a52433d2185e0398b15e5a81bbf365dba`
+- `NOH-AN01-Kit/probe/stage5.c`（源码同步）；旧版备份 `stage5.v18_bak`
+- `NOH-AN01-Kit/ksu/noh_ksu_modules.sh`：5,401 B，sha1 `c1f82c31b7f7e723f87fb211adfb48995235b373`
+- `NOH-AN01-Kit/NOH-Root.apk` v3.4（versionCode 7）：sha256 `385440895dd29cf8a4d851cdb022f6304af892af04964d26cb7a06d35f9ffe36`
+  （内嵌 noh_agent=新 stage5、noh_ksu_modules.sh 含 Zygisk 逻辑、kernelsu_noh.ko 仍为 `dea7ccb3…`）
+- 截图：`报告/阶段6_KernelSU_ZygiskNext_重启后已Root_20261227.png`

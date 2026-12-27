@@ -1,0 +1,25 @@
+NOH Root App v3.9.3 —— Root 模式下滑出日志真机验证（2026-12-27 22:22）
+设备：2FD0221427000230（NOH-AN01，Android 10），Root：KernelSU 模式（kernelsu_noh 已加载，root socket 在线）
+
+一、修复的问题
+1. 命令输入栏（原「以 root 执行命令」卡）已从主页移出，放到「运行日志」页底部：主页不再显示；日志页日志卡占满剩余高度，底部为输入框 + 执行按钮。实测日志页底部可见输入框并可输入。
+2. 发现并修复采集脚本换行符问题：ksu/noh_softreboot_log.sh 之前被写成 CRLF，设备 mksh 执行第 16/17 行报错（`inaccessible or not found` / `can't open /dev/null`），脚本提前退出，导致 App 拿不到 LOG_TMP 而回退导出 .txt。已改为 LF（b"
+"→b"
+"），并重新嵌入 9-收集日志.ps1。
+3. 采集脚本新增 timeout 保护：本机测试时 logcat -d 出现阻塞（进程停在 __skb_wait_for_more_packets，adb shell 直接跑也会卡住），脚本对 logcat（10s/6s）和 dumpsys（8s）加 timeout；无 timeout 时原样执行。修复后导出不再卡死。
+4. 版本：versionCode 15 / versionName 3.9.3，已安装真机。
+
+二、Root 导出实测过程
+1. 打开 App → 底部「运行日志」→ 右上「导出日志」；
+2. 按钮变为「正在收集…」，采集脚本经 root 命令服务执行（约 35 秒，其中含 logcat 超时等待），弹出系统文件选择器（com.android.documentsui，保存到“下载内容”）；
+3. 文件名 noh_log_20261227_222245.tgz，点击「保存」；
+4. App 提示「日志已导出：noh_log_20261227_222245.tgz」，运行日志追加 `[导出] 日志已导出到所选位置：noh_log_20261227_222245.tgz`；
+5. adb pull 回电脑校验：169,252 字节，`tar -tzf` 正常，共 28 个条目：
+   00_meta.txt / 01_props.txt / 02_ps.txt / 03_ksumod.out.txt / 03c / 03d / 04_app/{ls_files,noh_agent.log.txt,app_copy_noh_ksu_modules.sh,noh_agent.log.raw,noh_ui.log.txt} / 05_lsposed.txt / 06_modules.txt / 07_zygisk.txt / 08_dmesg*.txt / 09_logcat_all.txt / 09b_logcat_crash.txt / 09c_logcat_key.txt / 10_pstore_list.txt / 10_pstore/{console-ramoops-0,dmesg-ramoops-0}.txt / 11_root_service.txt / 12_hashes.txt
+6. 00_meta 关键内容：collect_time=2026-12-27 22:22:45，uid=uid=0(root)，selinux=Enforcing，kernelsu_noh_in_proc_modules=1，root_socket 存在，noh_root_app versionName=3.9.3，ksumod_out missing（本次 root 后尚未软重启，正常）。
+7. 09_logcat_all.txt / 09b_logcat_crash.txt 本次为 0 字节（测试时本机 logcat 阻塞，被 timeout 跳过；不影响导出流程与其余 26 个文件）。dmesg 262,640 字节、pstore 正常入包。
+8. 4 个测试导出文件清理完毕（手机 /sdcard/Download 与 App files 均清理）；截图见：
+   报告/阶段6_App_v3.9.3_主页_Root.png
+   报告/阶段6_App_v3.9.3_运行日志_命令栏底部.png
+   报告/阶段6_App_v3.9.3_导出tgz选择位置.png
+   报告/阶段6_App_v3.9.3_导出成功_命令栏.png

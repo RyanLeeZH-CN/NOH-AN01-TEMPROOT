@@ -1,0 +1,23 @@
+NOH-AN01 4.14.116 SELinux type 关键 SID（2000 从 sidtab 解码，policydb type 表）
+（格式：SID  type ; 是某个具体 sidtab 条目，同一 type 可能有多个 SID，例如 init=73/1570）
+
+    1  kernel
+    2  kernel
+   73  init
+  366  vendor_init
+  571  logd
+  574  servicemanager
+  579  hwservicemanager
+  607  vold
+  760  toolbox
+  808  netd
+  810  zygote
+ 1036  installd
+ 1184  system_server
+ 1442  untrusted_app
+ 1503  netd
+ 1541  untrusted_app
+ 1570  init
+ 1574  untrusted_app
+ 1584  adbd
+ 1586  shell

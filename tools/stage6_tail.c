@@ -1,0 +1,22 @@
+          g_milestone = 32;
+          errno = 0;
+          long rg = syscall(SYS_setresgid, 0, 0, 0);
+          int eg = errno;
+          errno = 0;
+          long ru = syscall(SYS_setresuid, 0, 0, 0);
+          int eu = errno;
+          int ux = (int)getuid();
+          int ex = (int)geteuid();
+          errno = 0;
+          int efd = open("/sys/fs/selinux/enforce", O_WRONLY|O_CLOEXEC);
+          int ee = errno;
+          errno = 0;
+          int pf = open("/data/local/tmp/stage6_proof.txt", O_CREAT|O_WRONLY|O_TRUNC|O_CLOEXEC, 0644);
+          int pe2 = errno;
+          if (rg != 0) return 100 + (eg > 30 ? 30 : eg);
+          if (ru != 0) return 140 + (eu > 30 ? 30 : eu);
+          if (ux != 0 || ex != 0) return 175;
+          if (efd < 0) return 180 + (ee > 20 ? 20 : ee);
+          if (pf < 0) return 205 + (pe2 > 20 ? 20 : pe2);
+          return 0;
+        }

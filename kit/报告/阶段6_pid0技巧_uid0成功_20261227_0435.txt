@@ -1,0 +1,39 @@
+阶段 6 突破：pid=0 技巧 + 直接改 cred → 进程内 uid=0 成功（2026-12-27 04:35）
+==============================================================================
+程序：NOH-AN01-Kit/probe/stage5（末尾 v8 探针）
+
+【做法】
+1. 从 per-cpu __entry_task 取 task_struct（task=ffffffd89664e300），读 task->cred（0x978）。
+2. kwrite task->pid（task+0x7b0, 4B）= 0。原因：反汇编显示 HKIP 三个检查函数
+   hkip_check_uid_root(0x1274cec) / hkip_check_xid_root(0x1274c24) / hkip_check_gid_root(0x1274da8)
+   开头都有 "pid==0 → return 0 放行"，故 pid=0 时任何 root 形态 cred 都不会被 HKIP 杀。
+3. kwrite cred（原地）：uid/gid/suid/sgid/euid/egid/fsuid/fsgid 全 0；
+   cap_inheritable=0, cap_permitted=0x7fffffffff, cap_effective=0x7fffffffff,
+   cap_bset=0x7fffffffff, cap_ambient=0。SID 保持 shell(1586) 不动（security 指针不动）。
+4. 之后 getuid()/geteuid()/getgid()/getegid() 均返回 0 → 【进程内 uid=0 达成，且没被 HKIP 杀】。
+
+【实测日志摘录】
+[    13.006] [*] stage6: task->pid set to 0 (readback=0)
+[    13.007] [*] stage6: cred patched -> uid=0 euid=0 gid=0 egid=0
+[    13.008] [*] stage6: proof open=-1(e13) stat=-1 uid=0
+[    13.008] [*] stage6: setenforce open=13 write=-1(e22)
+[    13.008] [*] stage6: status snippet: Name: stage5 / Umask: 0000 ...
+[    13.009] [+] stage6: UID=0 OK (pid=0 trick)
+
+【还能做什么 / 还差什么】
+- 此时 SELinux 仍是 shell 域（sid 1586）：
+  · 新建 /data/local/tmp 文件失败 EACCES（/data/local/tmp 是 0771 shell:shell；uid=0 不再是 owner，
+    capable(CAP_DAC_OVERRIDE) 走 selinux_capable(shell self:capability dac_override) 被拒）→ 见“还差什么”。
+  · setenforce：open 成功(fd=13) 但 write("0\n") 返回 EINVAL(22)（华为版 sel_write_enforce 可能禁用/要求别的格式）。
+  · 但 hfd（/dev/ashmem 假 fops）的 kread/kwrite 仍可用（SID 仍 shell）→ 还能继续改内核任意内存。
+- 设备表现：该轮输出 “UID=0 OK” 并 exit 0 后，手机随即重启（测试设备正常；约 40s 恢复，用户已确认）。
+  疑似退出时 pid=0 + 改过的 cred 让退出路径出问题；实用时应保持进程存活而不是退出。
+
+【下一步可走】
+1. 在 uid0+pid0 状态下，把 cred->security 也切到能力更大的域（sid 表已解码：init=1570/73、system_server=1184、
+   vendor_init=366、kernel=1 …）看哪个域允许 cap_dac_override/写文件/setcon 等；
+   之前单独切 sid=init 时 setresgid 返回 EPERM，说明 init 域 selinux_capable 也未必给 CAP_SETGID（待确认）。
+2. 或直接 patch SELinux 决策数据让检查通过（现在有任意内核读写）：policydb(0x3105d80, HISI_SELINUX_PROT 8MB)、
+   avc 节点、或找 enforcing 变量（get_selinux_enforcing 0x7446fc 直接返回 1；sel_read_enforce 里 snprintf("%d", 1) 也是常量）。
+3. 或用 uid0+pid0 直接做需要 uid0 的系统操作（很多门仍受 SELinux shell 域限制）。
+4. 让子进程也 pid=0（kread 遍历 init_task.tasks 找子任务 → kwrite 其 pid 0）→ 可 fork/exec root 子进程。

@@ -1,0 +1,105 @@
+[*] stage2_ks: cpus=8 mm_sz=960 order=3 collisions=8 hashsize=2048
+[33m[*] [0mparameters cpu (16) mm_struct sz (3c0) mm slab order (3) thread cnt (8) collisions (8) mte disabled
+[*] setup done in 0.00s
+[33m[*] [0mstart finding collisisons (threshold >= 250 ticks)
+[33m[*] [0mtarget    00000076d329d0c8 (offset=c8)
+[33m[*] [0m  00000066d39630c8 (verified 3/3, 567 ticks)
+[33m[*] [0m  00000066d3a270c8 (verified 3/3, 564 ticks)
+[33m[*] [0m  00000066d4a7e0c8 (verified 3/3, 564 ticks)
+[33m[*] [0m  00000066d59ae0c8 (verified 3/3, 565 ticks)
+[33m[*] [0m  00000066d5aba0c8 (verified 3/3, 567 ticks)
+[33m[*] [0m  00000066d5b960c8 (verified 3/3, 565 ticks)
+[33m[*] [0m  00000066d5d060c8 (verified 3/3, 566 ticks)
+[33m[*] [0mfound 7 collisisons
+[*] find_collisions done in 8.12s state=2
+[33m[*] [0mstart bruteforcing with 8 collisions:
+[33m[*] [0m  futex_addrs[0] = 00000076d329d0c8
+[33m[*] [0m  futex_addrs[1] = 00000066d39630c8
+[33m[*] [0m  futex_addrs[2] = 00000066d3a270c8
+[33m[*] [0m  futex_addrs[3] = 00000066d4a7e0c8
+[33m[*] [0m  futex_addrs[4] = 00000066d59ae0c8
+[33m[*] [0m  futex_addrs[5] = 00000066d5aba0c8
+[33m[*] [0m  futex_addrs[6] = 00000066d5b960c8
+[33m[*] [0m  futex_addrs[7] = 00000066d5d060c8
+[33m[*] [0m[  3] start finding mm_struct [ffffff9800000000-ffffffa000000000]
+[33m[*] [0m[  7] start finding mm_struct [ffffffb800000000-ffffffc000000000]
+[33m[*] [0m[  4] start finding mm_struct [ffffffa000000000-ffffffa800000000]
+[33m[*] [0m[  5] start finding mm_struct [ffffffa800000000-ffffffb000000000]
+[33m[*] [0m[  1] start finding mm_struct [ffffff8800000000-ffffff9000000000]
+[33m[*] [0m[  2] start finding mm_struct [ffffff9000000000-ffffff9800000000]
+[33m[*] [0m[  0] start finding mm_struct [ffffff8000000000-ffffff8800000000]
+[33m[*] [0m[  6] start finding mm_struct [ffffffb000000000-ffffffb800000000]
+[*] bruteforce hashsize=2048 done in 1.47s -> mm=ffffffffffffffff
+[33m[*] [0mstart bruteforcing with 8 collisions:
+[33m[*] [0m  futex_addrs[0] = 00000076d329d0c8
+[33m[*] [0m  futex_addrs[1] = 00000066d39630c8
+[33m[*] [0m  futex_addrs[2] = 00000066d3a270c8
+[33m[*] [0m  futex_addrs[3] = 00000066d4a7e0c8
+[33m[*] [0m  futex_addrs[4] = 00000066d59ae0c8
+[33m[*] [0m  futex_addrs[5] = 00000066d5aba0c8
+[33m[*] [0m  futex_addrs[6] = 00000066d5b960c8
+[33m[*] [0m  futex_addrs[7] = 00000066d5d060c8
+[33m[*] [0m[  3] start finding mm_struct [ffffff9800000000-ffffffa000000000]
+[33m[*] [0m[  1] start finding mm_struct [ffffff8800000000-ffffff9000000000]
+[33m[*] [0m[  0] start finding mm_struct [ffffff8000000000-ffffff8800000000]
+[33m[*] [0m[  4] start finding mm_struct [ffffffa000000000-ffffffa800000000]
+[33m[*] [0m[  6] start finding mm_struct [ffffffb000000000-ffffffb800000000]
+[33m[*] [0m[  5] start finding mm_struct [ffffffa800000000-ffffffb000000000]
+[33m[*] [0m[  7] start finding mm_struct [ffffffb800000000-ffffffc000000000]
+[33m[*] [0m[  2] start finding mm_struct [ffffff9000000000-ffffff9800000000]
+[*] bruteforce hashsize=1024 done in 1.46s -> mm=ffffffffffffffff
+[33m[*] [0mstart bruteforcing with 8 collisions:
+[33m[*] [0m  futex_addrs[0] = 00000076d329d0c8
+[33m[*] [0m  futex_addrs[1] = 00000066d39630c8
+[33m[*] [0m  futex_addrs[2] = 00000066d3a270c8
+[33m[*] [0m  futex_addrs[3] = 00000066d4a7e0c8
+[33m[*] [0m  futex_addrs[4] = 00000066d59ae0c8
+[33m[*] [0m  futex_addrs[5] = 00000066d5aba0c8
+[33m[*] [0m  futex_addrs[6] = 00000066d5b960c8
+[33m[*] [0m  futex_addrs[7] = 00000066d5d060c8
+[33m[*] [0m[  0] start finding mm_struct [ffffff8000000000-ffffff8800000000]
+[33m[*] [0m[  1] start finding mm_struct [ffffff8800000000-ffffff9000000000]
+[33m[*] [0m[  2] start finding mm_struct [ffffff9000000000-ffffff9800000000]
+[33m[*] [0m[  4] start finding mm_struct [ffffffa000000000-ffffffa800000000]
+[33m[*] [0m[  3] start finding mm_struct [ffffff9800000000-ffffffa000000000]
+[33m[*] [0m[  5] start finding mm_struct [ffffffa800000000-ffffffb000000000]
+[33m[*] [0m[  6] start finding mm_struct [ffffffb000000000-ffffffb800000000]
+[33m[*] [0m[  7] start finding mm_struct [ffffffb800000000-ffffffc000000000]
+[*] bruteforce hashsize=512 done in 1.48s -> mm=ffffffffffffffff
+[33m[*] [0mstart bruteforcing with 8 collisions:
+[33m[*] [0m  futex_addrs[0] = 00000076d329d0c8
+[33m[*] [0m  futex_addrs[1] = 00000066d39630c8
+[33m[*] [0m  futex_addrs[2] = 00000066d3a270c8
+[33m[*] [0m  futex_addrs[3] = 00000066d4a7e0c8
+[33m[*] [0m  futex_addrs[4] = 00000066d59ae0c8
+[33m[*] [0m  futex_addrs[5] = 00000066d5aba0c8
+[33m[*] [0m  futex_addrs[6] = 00000066d5b960c8
+[33m[*] [0m  futex_addrs[7] = 00000066d5d060c8
+[33m[*] [0m[  0] start finding mm_struct [ffffff8000000000-ffffff8800000000]
+[33m[*] [0m[  1] start finding mm_struct [ffffff8800000000-ffffff9000000000]
+[33m[*] [0m[  2] start finding mm_struct [ffffff9000000000-ffffff9800000000]
+[33m[*] [0m[  3] start finding mm_struct [ffffff9800000000-ffffffa000000000]
+[33m[*] [0m[  6] start finding mm_struct [ffffffb000000000-ffffffb800000000]
+[33m[*] [0m[  4] start finding mm_struct [ffffffa000000000-ffffffa800000000]
+[33m[*] [0m[  5] start finding mm_struct [ffffffa800000000-ffffffb000000000]
+[33m[*] [0m[  7] start finding mm_struct [ffffffb800000000-ffffffc000000000]
+[*] bruteforce hashsize=256 done in 1.51s -> mm=ffffffffffffffff
+[33m[*] [0mstart bruteforcing with 8 collisions:
+[33m[*] [0m  futex_addrs[0] = 00000076d329d0c8
+[33m[*] [0m  futex_addrs[1] = 00000066d39630c8
+[33m[*] [0m  futex_addrs[2] = 00000066d3a270c8
+[33m[*] [0m  futex_addrs[3] = 00000066d4a7e0c8
+[33m[*] [0m  futex_addrs[4] = 00000066d59ae0c8
+[33m[*] [0m  futex_addrs[5] = 00000066d5aba0c8
+[33m[*] [0m  futex_addrs[6] = 00000066d5b960c8
+[33m[*] [0m  futex_addrs[7] = 00000066d5d060c8
+[33m[*] [0m[  0] start finding mm_struct [ffffff8000000000-ffffff8800000000]
+[33m[*] [0m[  1] start finding mm_struct [ffffff8800000000-ffffff9000000000]
+[33m[*] [0m[  5] start finding mm_struct [ffffffa800000000-ffffffb000000000]
+[33m[*] [0m[  4] start finding mm_struct [ffffffa000000000-ffffffa800000000]
+[33m[*] [0m[  2] start finding mm_struct [ffffff9000000000-ffffff9800000000]
+[33m[*] [0m[  3] start finding mm_struct [ffffff9800000000-ffffffa000000000]
+[33m[*] [0m[  6] start finding mm_struct [ffffffb000000000-ffffffb800000000]
+[33m[*] [0m[  7] start finding mm_struct [ffffffb800000000-ffffffc000000000]
+[*] bruteforce hashsize=4096 done in 1.48s -> mm=ffffffffffffffff
+[-] mm_struct not found for any candidate hashsize

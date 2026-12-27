@@ -1,0 +1,39 @@
+#!/bin/bash
+# ============================================================================
+# 构建 NOH-Root APK（NOH-AN01 / Android 10）
+# 需要：JDK 8+（javac）、Android SDK build-tools（d8/aapt2/zipalign/apksigner）、
+#       Android platform android.jar；在 Windows MSYS/bash 下测试。
+# 可通过环境变量覆盖工具路径：
+#   JAVAC=... ANDROID_JAR=... BUILD_TOOLS=... bash build.sh
+# ============================================================================
+set -e
+cd "$(dirname "$0")"
+
+JAVAC="${JAVAC:-/d/Program Files/Java/jdk-23/bin/javac.exe}"
+AJ="${ANDROID_JAR:-/d/ProgramData/AndroidStudio/platforms/android-37.0/android.jar}"
+BT="${BUILD_TOOLS:-/d/ProgramData/AndroidStudio/build-tools/36.0.0}"
+OUT=build
+
+rm -rf "$OUT"
+mkdir -p "$OUT/classes" "$OUT/dex" assets
+
+# 内嵌资产（来自 ../probe 与 ../ksu）
+cp ../probe/stage5 assets/noh_agent
+cp ../probe/nohsu assets/nohsu
+cp ../probe/magisk_mount assets/magisk_mount
+cp ../ksu/kernelsu_noh.ko assets/kernelsu_noh.ko
+cp ../ksu/ksu_noh_cert.der assets/ksu_noh_cert.der
+cp ../ksu/su assets/ksu_su
+cp ../ksu/ksud assets/ksud
+cp ../ksu/KernelSU_manager.apk assets/KernelSU_manager.apk
+cp ../ksu/noh_ksu_modules.sh assets/noh_ksu_modules.sh
+cp ../ksu/noh_softreboot_log.sh assets/noh_softreboot_log.sh
+
+"$JAVAC" --release 8 -cp "$AJ" -d "$OUT/classes" src/com/noh/root/MainActivity.java
+( cd "$OUT/classes" && cmd //c "$(cygpath -w "$BT/d8.bat")" --lib "$(cygpath -w "$AJ")" --output "$(cygpath -w "$(pwd)/../dex")" com/noh/root/*.class )
+"$BT/aapt2.exe" compile --dir res -o "$OUT/res.zip"
+"$BT/aapt2.exe" link -o "$OUT/base.apk" --manifest AndroidManifest.xml -A assets "$OUT/res.zip" -I "$AJ" --min-sdk-version 28 --target-sdk-version 28
+python -c "import zipfile; z=zipfile.ZipFile('$OUT/base.apk','a'); z.write('$OUT/dex/classes.dex','classes.dex'); z.close()"
+"$BT/zipalign.exe" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
+"$BT/apksigner.bat" sign --ks keystore.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled false --v2-signing-enabled true --out NOH-Root.apk "$OUT/aligned.apk"
+ls -la NOH-Root.apk

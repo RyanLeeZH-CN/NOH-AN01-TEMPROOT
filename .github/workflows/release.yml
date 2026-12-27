@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v3.9.3)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Sanity check
+        run: python3 tools/check_repo.py
+
+      - name: Determine tag
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Tag: $TAG"
+
+      - name: Build release assets
+        run: |
+          python3 tools/make_release_zip.py --tag "${{ steps.ver.outputs.tag }}" --out dist
+          cat dist/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: NOH-AN01-TempRoot ${{ steps.ver.outputs.tag }}
+          body_path: dist/RELEASE_NOTES.md
+          prerelease: false
+          files: |
+            dist/NOH-AN01-Kit-*.zip
+            dist/NOH-AN01-Kit-*.tar.gz
+            dist/NOH-Root-*.apk
+            dist/RELEASE_NOTES.md
+            dist/SHA256SUMS.txt

@@ -1,0 +1,94 @@
+NOH-AN01 KernelSU 超级用户名单重启重置问题 —— 排查与修复报告
+时间：2026-12-27
+设备：NOH-AN01 / 2FD0221427000230 / Linux 4.14.116
+
+一、问题现象
+- 设备重启并重新进入 KernelSU 模式后，KernelSU 管理器首页「超级用户」计数回到 1（仅 shell uid 2000），
+  之前授权的应用（如 MT 管理器 / Edge）全部变回未授权。
+- 实测重启前 `ksu_allow list` = `{2000, 10185}`，重启加载新模块后回到 `{2000}`；
+  `/data/adb/ksu/.allowlist` 文件从未生成（官方 KernelSU 用该文件持久化）。
+
+二、根因（两层）
+1. 模块内存态重置：
+   NOH 的 ksu_noh.c 只在静态数组 ksu_allow_uids[] / ksu_profiles[] 里保存名单与 profile，
+   初始值是 `{2000}`；重启后 LKM 重新加载，内存态全部清零且没有从任何文件恢复。
+   官方 KernelSU 的 allowlist.c 持久化到 `/data/adb/ksu/.allowlist`：
+   文件头 u32 magic=0x7f4b5355、u32 version=3，后面是连续的 struct app_profile 记录。
+2. 本机 f2fs/fscrypt 导致内核 kworker 无法访问该文件（-ENOKEY）：
+   - /data 是 f2fs 且启用 fscrypt/SDP；访问加密 inode 需要当前进程的 session keyring 里有对应 fscrypt key。
+   - kworker 线程没有 session keyring，filp_open/first create 反复返回 -ENOKEY（errno 126），
+     日志：`kernelsu_noh: allowlist save: open /data/adb/ksu/.allowlist failed: -126`。
+   - 模块初始化时也不能直接取 current_cred()->session_keyring：stage5 在加载 ko 前执行了
+     `keyctl(JOIN_SESSION_KEYRING,"noh_ksu_ring")`（放入模块签名证书），当前 session keyring 不是带 fscrypt key 的那个。
+   - 排查确认：adb shell / su / nohsu 等 init 血统进程共享 PID 1 的 session keyring（描述 `_ses`，serial 随 boot 变），
+     该 keyring 中能搜到 fscrypt key（KEYCTL_SEARCH 成功）。
+
+三、修复内容
+1. `NOH-AN01-Kit/ksu/src/ksu_noh.c`
+   - 新增持久化：`KSU_ALLOWLIST_PATH "/data/adb/ksu/.allowlist"`、magic 0x7f4b5355、version 3；
+     写文件：在 SET_APP_PROFILE / SET_APP_PROFILE ioctl 成功后（workqueue）把 ksu_profiles[] 全量写入
+     （`ksu_persist_work_fn`）；读文件：`ksu_noh_init()` 中 `ksu_load_allow_list()` 逐条恢复 profile 并同步 allowlist uid。
+   - `ksu_store_profile_locked()`：统一保存 profile + 增删 uid；取消授权时 uid 不存在（-ENOENT）视为成功。
+   - 新增 `ksu_capture_init_keyring()`：模块初始化时通过 `find_get_pid(1)`/`pid_task()` 读取 PID 1 的
+     cred->session_keyring，`key_get()` 持有（日志确认 `desc=_ses`）。
+   - 新增 `ksu_enter_fs_root()/ksu_leave_fs_root()`：读写文件前 `prepare_creds()` 临时切到 uid/gid/fsuid=0 + 满能力，
+     并把 session_keyring 替换为捕获的 PID 1 `_ses` keyring，`override_creds()` 后操作，结束后 `revert_creds()`。
+   - 兼容保留首次创建遇到 -ENOKEY 时用已创建 0 字节 inode 重试打开的兜底；模块退出时 `cancel_work_sync` 并 `key_put`。
+   - 额外修复：原先 profile 修改后只保存在 RAM；现在 manager 开关 ON/OFF 均即时落盘。
+
+2. `NOH-AN01-Kit/ksu/noh_ksu_modules.sh`（新增，参考 CDY 项目）
+   - 用途：每次开机加载 KernelSU LKM 后重新激活 `/data/adb/modules` 里已安装的 KernelSU 模块。
+   - 无活动模块：输出 `NO_ACTIVE_MODULES` 直接跳过。
+   - 普通模块：调用 `/data/adb/ksu/bin/ksud post-fs-data`、`services`、`boot-completed` 并回报 RC。
+   - 检测到 LSPosed（zygisk_lsposed/lsposed/zygisk-lsposed）：若 system_server 仍是 Huawei Maple，
+     设置持久属性 `persist.mygote.ss.disable=1` 并提示重启；ART 下按 CDY 顺序执行
+     post-fs-data → services → 等 lspd 8s → `setprop ctl.restart zygote`（最多 3 次重试）→ 校验 lspd 存活与 bridge 日志。
+   - 环境变量 `NOH_NO_ZYGOTE=1`（App 模式使用）只执行模块脚本，不重启 zygote，避免影响 App/agent。
+
+3. 集成
+   - `8-内核SU模式.ps1`：推送并调用 `noh_ksu_modules.sh`，模块激活输出打印并写入报告。
+   - `NOH-Root.apk v3.2 (versionCode 5)`：内嵌新 ko + 新 `noh_ksu_modules.sh`，部署 /data/adb 后执行模块激活（App 模式自动带 NOH_NO_ZYGOTE=1）。
+   - `noh_ksu_deploy.sh` / App 部署命令保持原样（不再需要预创建 .allowlist；模块已能自建）。
+
+4. 关于“KernelSU 模块重启失效”的说明（核对 CDY 参考项目）
+   - CDY 项目同样无法让 LKM 跨重启常驻：其 README/NOTES 明确写明每次重启必须重新运行 `cdy_activate`
+     （KASLR slide / memstart_addr 每 boot 随机，必须重新走利用链）。
+   - CDY 实际解决的是“KernelSU 模块在每次开机 root 后重新生效”：
+     `/data/adb/modules` 文件跨重启保留 + 每次激活后运行 `ksud post-fs-data`/`ksud services` +
+     LSPosed 场景持久化 `persist.mygote.ss.disable=1`（让 system_server 用 ART）并按顺序重启 zygote。
+   - NOH 已按同样方式补齐：模块文件保留在 /data/adb/modules；每次双击脚本 8 / App 一键 root 后自动重新激活；
+     LSPosed 流程与环境变量保护已内置（待安装真实 LSPosed/Zygisk 模块后可进一步真机验证）。
+
+四、真机验证
+1) 写入与持久化（boot 1，脚本 8 加载修复后 ko）
+   - 起始：`/data/local/tmp/ksu_allow list` → `cnt=1 uids: 2000`，`.allowlist` 不存在。
+   - 授权 MT管理器 uid 10185、Edge uid 10186：
+     `list` → `cnt=3 uids: 2000 10185 10186`；
+     `/data/adb/ksu/.allowlist` = 1560 字节（8 + 2×776），头 `55 53 4b 7f 03 00 00 00`。
+   - 管理器首页截图：工作中 32302 / 超级用户 3 / 内核 4.14.116；
+     超级用户页显示 MT管理器、Edge、Shell 均带 ROOT 标；MT详情页开关 ON；
+     管理器 UI 关闭 MT 授权 → list 变 `{2000,10186}`；再打开 → `{2000,10186,10185}`，文件同步更新。
+   - 删除文件后直接授权：kworker 通过 `_ses` keyring 一次创建并写入成功（无 -126 错误）。
+2) 跨重启恢复（boot 2，重启后脚本 8）
+   - dmesg：
+     `kernelsu_noh: fs keyring from pid1: ... desc=_ses serial=28524247`
+     `kernelsu_noh: allowlist loaded: 2 profiles (0 skipped), 3 uids`
+   - 无需任何操作：`ksu_allow list` → `{2000,10185,10186}`；manager 首页「超级用户 3」；
+     超级用户页 MT管理器/Edge/Shell 均显示 ROOT。
+3) 模块重新激活（boot 2，测试模块 /data/adb/modules/noh_testmod）
+   - 测试模块 post-fs-data.sh / service.sh 写标记文件；重启后由脚本 8 自动调用：
+     `ACTIVE_MODULES=1: noh_testmod` / `KS_PFD_RC=0` / `KS_SVC_RC=0` / `KS_BC_RC=0` / `MODULES_DONE`；
+     `/data/local/tmp/noh_testmod_pfd.txt`=“post-fs-data ran”，`..._svc.txt`=“service ran”。
+4) 清理
+   - 测试用授权已撤销（list 回到 `{2000}`），测试模块 `noh_testmod` 已删除，测试标记文件已删除；
+     `.allowlist` 测试数据在收尾时删除，由用户后续首次授权时重新生成。
+
+五、产物与校验
+- `NOH-AN01-Kit/ksu/kernelsu_noh.ko`：298946 B，sha256 `dea7ccb36696cf3e7e42def830779b196d550ca755e77c12d9e7ac4c1e1edff6`
+- `NOH-AN01-Kit/ksu/src/ksu_noh.c`（源码已更新）
+- `NOH-AN01-Kit/ksu/noh_ksu_modules.sh`：sha256 `c98466ef97a73bc609d07e3f716883baa2ef79cdcf37aa1ed50d47f1575e668a`
+- `NOH-AN01-Kit/NOH-Root.apk`（v3.2 / versionCode 5）：sha256 `e5be48628609cc8d197ef89e43bb4c3f78b8199a9447533b502b7b72e33eeae9`
+- 截图证据：
+  `报告/阶段6_KernelSU_名单恢复_管理器首页_20261227.png`
+  `报告/阶段6_KernelSU_名单恢复_超级用户页_20261227.png`
+  `报告/阶段6_KernelSU_名单恢复_MT详情_20261227.png`

@@ -1,0 +1,4 @@
+child pid=10910 uid=0 euid=0 gid=0 egid=0
+attr='u:r:shell:s0'
+modprobe='/sbin/modprobe
+'
