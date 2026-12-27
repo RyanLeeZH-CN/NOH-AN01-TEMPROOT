@@ -1,5 +1,7 @@
 # NOH-AN01-TempRoot
 
+**简体中文** | [English](README_EN.md)
+
 面向华为 Mate 40 Pro（NOH-AN01，Kirin 9000 / EMUI 11.0.0.192 / Android 10 / Linux 4.14.116）的临时 Root 研究工具集。集成 Android 端管理应用、适配该内核配置的 KernelSU 可加载模块（LKM）以及 Windows PowerShell 辅助脚本。所有改动仅驻留于单次启动周期内，设备重启即完全恢复原状，无需解锁 Bootloader 或刷写系统分区，亦不改变 Verified Boot 状态。
 
 ![Platform](https://img.shields.io/badge/platform-Android%2010%20(EMUI%2011)-blue)
@@ -66,7 +68,7 @@
 
 ```text
 NOH-AN01-TempRoot/
-├─ README.md / CHANGELOG.md / DISCLAIMER.md / CREDITS.md / LICENSE
+├─ README.md / README_EN.md / CHANGELOG.md / DISCLAIMER.md / CREDITS.md / LICENSE
 ├─ kit/                          # 发布包主体目录
 │  ├─ 1-体检.ps1 … 9-收集日志.ps1
 │  ├─ 说明.md                    # 详细使用手册与故障排查索引
@@ -171,18 +173,3 @@ ksu/KernelSU_manager.apk d17e753d06a0f2db4b6950c50ffa5f59c125ab2e57cf1feb9febb6f
 ## 许可证
 
 本项目原创代码与文档采用 **MIT License** 授权（详见 [`LICENSE`](LICENSE)）；随包分发的第三方组件遵循其各自开源许可证（详见 [`CREDITS.md`](CREDITS.md)）。使用前请务必阅读 [`DISCLAIMER.md`](DISCLAIMER.md)。
-
----
-
-<details>
-<summary><b>English Overview</b></summary>
-
-**NOH-AN01-TempRoot** is a non-persistent root research toolkit targeting the Huawei Mate 40 Pro (`NOH-AN01`, Kirin 9000, EMUI 11.0.0.192 / Android 10, Linux `4.14.116`). It combines a backported kernel privilege escalation workflow with a custom-built KernelSU loadable kernel module (LKM) and a standalone Android client. All state is strictly volatile—rebooting restores the stock system without altering partitions or Verified Boot status.
-
-- **Android Client (`NOH-Root.apk` v3.9.3)**: Standalone deployment supporting KernelSU LKM mode (default) and a fallback `overlayfs`-based Magisk-compatible mode, built-in root command execution, userspace soft reboot, and diagnostic log export.
-- **KernelSU LKM & Ecosystem**: Ships with `kernelsu_noh.ko` compiled against the target 4.14.116 configuration (handling Clang CFI, `MODVERSIONS`, and module signature enforcement) paired with KernelSU Manager v3.1.0 (build 32302, UAPI v6). Supports persistent allowlists across reboots (`.allowlist`), automated `ksud` / LSPosed / Zygisk Next activation, and soft reboots that preserve the loaded LKM.
-- **Host Tooling (`kit/*.ps1`)**: Windows PowerShell scripts over ADB for read-only environment checks, stage-by-stage verification, automated deployment, and diagnostic bundle collection (`9-收集日志.ps1`).
-- **Documentation**: Architectural notes in [`docs/DESIGN.md`](docs/DESIGN.md), symbol/struct offsets in [`docs/TARGET.md`](docs/TARGET.md), and build instructions in [`docs/BUILDING.md`](docs/BUILDING.md).
-- **Scope & Disclaimer**: Intended strictly for security research on authorized hardware. Tested solely on the exact firmware build noted above; race conditions may cause kernel panics and automatic reboots. See [`DISCLAIMER.md`](DISCLAIMER.md) before use.
-
-</details>

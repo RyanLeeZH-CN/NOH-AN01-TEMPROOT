@@ -28,7 +28,7 @@ def warn(msg):
 
 # 1) required files
 required = [
-    "README.md", "LICENSE", "CHANGELOG.md", "DISCLAIMER.md", "CREDITS.md",
+    "README.md", "README_EN.md", "LICENSE", "CHANGELOG.md", "DISCLAIMER.md", "CREDITS.md",
     ".gitattributes", ".gitignore",
     "kit/NOH-Root.apk", "kit/说明.md",
     "kit/app/AndroidManifest.xml", "kit/app/build.sh", "kit/app/src/com/noh/root/MainActivity.java",

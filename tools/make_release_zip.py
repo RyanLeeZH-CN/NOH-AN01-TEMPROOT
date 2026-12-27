@@ -75,7 +75,7 @@ def stage_kit(stage_dir):
             shutil.copy2(src, dst)
             n += 1
             total += os.path.getsize(src)
-    for doc in ("README.md", "LICENSE", "DISCLAIMER.md", "CREDITS.md", "CHANGELOG.md"):
+    for doc in ("README.md", "README_EN.md", "LICENSE", "DISCLAIMER.md", "CREDITS.md", "CHANGELOG.md"):
         p = os.path.join(REPO, doc)
         if os.path.exists(p):
             shutil.copy2(p, os.path.join(stage_dir, doc))
