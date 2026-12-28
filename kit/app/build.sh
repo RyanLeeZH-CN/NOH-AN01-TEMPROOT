@@ -1,15 +1,16 @@
 #!/bin/bash
 # ============================================================================
-# 构建 NOH-Root APK（NOH-AN01 / Android 10）
-# 需要：JDK 8+（javac）、Android SDK build-tools（d8/aapt2/zipalign/apksigner）、
+# 构建 KirinSU APK（NOH-AN01 / Android 10 / Material 3）
+# 需要：JDK 8+（javac/jar）、Android SDK build-tools（d8/aapt2/zipalign/apksigner）、
 #       Android platform android.jar；在 Windows MSYS/bash 下测试。
 # 可通过环境变量覆盖工具路径：
-#   JAVAC=... ANDROID_JAR=... BUILD_TOOLS=... bash build.sh
+#   JAVAC=... JAR=... ANDROID_JAR=... BUILD_TOOLS=... bash build.sh
 # ============================================================================
 set -e
 cd "$(dirname "$0")"
 
 JAVAC="${JAVAC:-/d/Program Files/Java/jdk-23/bin/javac.exe}"
+JAR="${JAR:-/d/Program Files/Java/jdk-23/bin/jar.exe}"
 AJ="${ANDROID_JAR:-/d/ProgramData/AndroidStudio/platforms/android-37.0/android.jar}"
 BT="${BUILD_TOOLS:-/d/ProgramData/AndroidStudio/build-tools/36.0.0}"
 OUT=build
@@ -29,11 +30,12 @@ cp ../ksu/KernelSU_manager.apk assets/KernelSU_manager.apk
 cp ../ksu/noh_ksu_modules.sh assets/noh_ksu_modules.sh
 cp ../ksu/noh_softreboot_log.sh assets/noh_softreboot_log.sh
 
-"$JAVAC" --release 8 -cp "$AJ" -d "$OUT/classes" src/com/noh/root/MainActivity.java
-( cd "$OUT/classes" && cmd //c "$(cygpath -w "$BT/d8.bat")" --lib "$(cygpath -w "$AJ")" --output "$(cygpath -w "$(pwd)/../dex")" com/noh/root/*.class )
+"$JAVAC" --release 8 -encoding UTF-8 -cp "$AJ" -d "$OUT/classes" src/com/noh/root/*.java
+"$JAR" cf "$OUT/classes.jar" -C "$OUT/classes" .
+cmd //c "$(cygpath -w "$BT/d8.bat")" --lib "$(cygpath -w "$AJ")" --output "$(cygpath -w "$(pwd)/$OUT/dex")" "$(cygpath -w "$(pwd)/$OUT/classes.jar")"
 "$BT/aapt2.exe" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2.exe" link -o "$OUT/base.apk" --manifest AndroidManifest.xml -A assets "$OUT/res.zip" -I "$AJ" --min-sdk-version 28 --target-sdk-version 28
 python -c "import zipfile; z=zipfile.ZipFile('$OUT/base.apk','a'); z.write('$OUT/dex/classes.dex','classes.dex'); z.close()"
 "$BT/zipalign.exe" -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
-"$BT/apksigner.bat" sign --ks keystore.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled false --v2-signing-enabled true --out NOH-Root.apk "$OUT/aligned.apk"
-ls -la NOH-Root.apk
+"$BT/apksigner.bat" sign --ks keystore.jks --ks-pass pass:android --key-pass pass:android --v1-signing-enabled false --v2-signing-enabled true --out KirinSU.apk "$OUT/aligned.apk"
+ls -la KirinSU.apk

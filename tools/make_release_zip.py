@@ -4,7 +4,7 @@
 Outputs (in --out, default ./dist):
   NOH-AN01-Kit-<tag>.zip
   NOH-AN01-Kit-<tag>.tar.gz
-  NOH-Root-<tag>.apk
+  KirinSU-<tag>.apk
   RELEASE_NOTES.md
   SHA256SUMS.txt
 
@@ -50,7 +50,7 @@ def skip_kit(rel):
         return True
     if r.startswith("app/assets/") or r == "app/assets":
         return True
-    if r == "app/NOH-Root.apk" or r.endswith(".idsig"):
+    if r in ("app/KirinSU.apk", "app/NOH-Root.apk") or r.endswith(".idsig"):
         return True
     if r.endswith((".pyc", ".swp", ".tmp")):
         return True
@@ -75,7 +75,7 @@ def stage_kit(stage_dir):
             shutil.copy2(src, dst)
             n += 1
             total += os.path.getsize(src)
-    for doc in ("README.md", "README_EN.md", "LICENSE", "DISCLAIMER.md", "CREDITS.md", "CHANGELOG.md"):
+    for doc in ("README.md", "README_CN.md", "LICENSE", "DISCLAIMER.md", "CREDITS.md", "CHANGELOG.md"):
         p = os.path.join(REPO, doc)
         if os.path.exists(p):
             shutil.copy2(p, os.path.join(stage_dir, doc))
@@ -128,9 +128,9 @@ def main():
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
 
-    apk_src = os.path.join(KIT, "NOH-Root.apk")
+    apk_src = os.path.join(KIT, "KirinSU.apk")
     if not os.path.exists(apk_src):
-        print("missing kit/NOH-Root.apk", file=sys.stderr)
+        print("missing kit/KirinSU.apk", file=sys.stderr)
         return 1
 
     tmp = tempfile.mkdtemp(prefix="noh_release_")
@@ -146,7 +146,7 @@ def main():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
-    apk_out = os.path.join(out, "NOH-Root-%s.apk" % tag)
+    apk_out = os.path.join(out, "KirinSU-%s.apk" % tag)
     shutil.copy2(apk_src, apk_out)
 
     apk_sha = sha256_file(apk_out)
@@ -155,10 +155,10 @@ def main():
     with open(note_path, "w", encoding="utf-8", newline="\n") as f:
         f.write("# NOH-AN01-TempRoot %s\n\n" % tag)
         f.write("- App versionName `%s` (versionCode `%s`)\n" % (vn, vc))
-        f.write("- `NOH-Root-%s.apk` sha256: `%s`\n\n" % (tag, apk_sha))
+        f.write("- `KirinSU-%s.apk` sha256: `%s`\n\n" % (tag, apk_sha))
         f.write("## 安装\n\n")
-        f.write("1. 下载 `NOH-AN01-Kit-%s.zip`（或 `NOH-Root-%s.apk`）。\n" % (tag, tag))
-        f.write("2. 安装 `NOH-Root.apk`，保持亮屏前台，点「一键启动 KernelSU 模式」（默认推荐）。\n")
+        f.write("1. 下载 `NOH-AN01-Kit-%s.zip`（或 `KirinSU-%s.apk`）。\n" % (tag, tag))
+        f.write("2. 安装 `KirinSU.apk`，保持亮屏前台，点「一键激活 KernelSU 模式」（默认推荐）。\n")
         f.write("3. 详细说明见工具包内 `说明.md` 与仓库 `README.md`。\n\n")
         f.write("> 仅用于安全研究 / 自有授权设备；临时 root（重启失效），可能导致内核崩溃/自动重启，风险自负。\n\n")
         f.write("## Changes\n\n")

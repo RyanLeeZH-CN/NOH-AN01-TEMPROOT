@@ -28,9 +28,9 @@ def warn(msg):
 
 # 1) required files
 required = [
-    "README.md", "README_EN.md", "LICENSE", "CHANGELOG.md", "DISCLAIMER.md", "CREDITS.md",
+    "README.md", "README_CN.md", "LICENSE", "CHANGELOG.md", "DISCLAIMER.md", "CREDITS.md",
     ".gitattributes", ".gitignore",
-    "kit/NOH-Root.apk", "kit/说明.md",
+    "kit/KirinSU.apk", "kit/说明.md",
     "kit/app/AndroidManifest.xml", "kit/app/build.sh", "kit/app/src/com/noh/root/MainActivity.java",
     "kit/ksu/kernelsu_noh.ko", "kit/ksu/src/ksu_noh.c", "kit/ksu/src/extra.inc",
     "kit/ksu/noh_ksu_modules.sh", "kit/ksu/noh_softreboot_log.sh",

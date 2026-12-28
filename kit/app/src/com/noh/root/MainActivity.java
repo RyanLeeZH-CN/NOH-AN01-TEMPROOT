@@ -1,282 +1,2800 @@
 package com.noh.root;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.DialogInterface;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.net.LocalSocket;
-import android.net.LocalSocketAddress;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
-import android.util.DisplayMetrics;
+import android.text.TextUtils;
+import android.transition.Fade;
+import android.transition.TransitionManager;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.animation.OvershootInterpolator;
 import android.view.inputmethod.EditorInfo;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.Reader;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
-  static final String SOCK = "/data/local/tmp/noh_root.sock";
-  static final String MODE_MAGISK = "magisk";
-  static final String MODE_KSU = "ksu";
+  static final String PAGE_HOME     = "home";
+  static final String PAGE_MODULES  = "modules";
+  static final String PAGE_TERMINAL = "terminal";
+  static final String PAGE_DEVICE   = "device";
 
-  // ---------- palette (Material light / Android default light) ----------
-  static final int C_BG       = 0xFFF5F5F5;
-  static final int C_CARD     = 0xFFFFFFFF;
-  static final int C_CARD_SEL_M = 0xFFE7F6EE;
-  static final int C_CARD_SEL_K = 0xFFE8EEFF;
-  static final int C_SURFACE2 = 0xFFEEF1F5;
-  static final int C_STROKE   = 0xFFDADCE0;
-  static final int C_TEXT     = 0xFF212121;
-  static final int C_MUTED    = 0xFF6B7280;
-  static final int C_MAGISK   = 0xFF128F5A;
-  static final int C_KSU      = 0xFF2F6BFF;
-  static final int C_PRIMARY  = 0xFF2F6BFF;
-  static final int C_RED      = 0xFFD93025;
-  static final int C_TERM_BG  = 0xFFF7F8FA;
-  static final int C_TERM_TX  = 0xFF1F2937;
-  static final int C_INPUT    = 0xFFF1F3F4;
-  static final int C_WARN     = 0xFF8A5A00;
-  static final int C_WARN_BG  = 0xFFFFF7E6;
-  static final int C_WARN_ST  = 0xFFE8CE93;
-  static final int C_NAV      = 0xFFFFFFFF;
-  static final int C_DIVIDER  = 0xFFE0E0E0;
-
-  static final String MAGISK_WARN_TEXT =
-      "Magisk 模式是实验性的用户态方案，不如内核级 KernelSU 模式完善，仅建议在 KernelSU 模式失败后再尝试。\n\n"
-      + "已知缺陷：\n"
-      + "• 非内核级 root：只是 root 服务 + OverlayFS 把 su 挂到 /system/bin，没有内核模块。\n"
-      + "• 无模块系统：/data/adb/modules 是空目录，post-fs-data.sh / service.sh 不会执行。\n"
-      + "• 无授权管理：任意本地进程都能连命令服务拿 root，无授权弹窗/白名单。\n"
-      + "• 挂载受限：/data（f2fs）不能作 OverlayFS upperdir，只能用 8MB tmpfs，对权限敏感，出错会导致 shell 找不到 su。\n"
-      + "• 成功率较低：触发阶段竞态重启概率高于 KernelSU 模式。\n\n"
-      + "如果坚持使用：\n"
-      + "• 确认 KernelSU 模式失败后再退回；在重启后的干净状态尝试，保持前台亮屏。\n"
-      + "• 成功后不要杀 App 或清后台；切模式请用「重启手机」。\n"
-      + "• 全局 su 只用于 su -c 执行命令，不要依赖模块脚本或持久化挂载。";
-
-  // ---------- views ----------
-  TextView statusTitle, statusSub, logView, btnStart, btnRun, btnReboot, btnSoftReboot, btnManager, exportBtn, clearBtn;
-  EditText input;
-  ScrollView logScroll, rootScroll;
-  View statusDot;
-  ModeCard cardMagisk, cardKsu;
-  LinearLayout cmdCard;
-  LinearLayout logCard, logPage;
-  LinearLayout headerDetail;
-  TextView headerInfoLine, headerChevron;
-  NavItem navRoot, navLog;
-  boolean detailOpen = false;
+  static final String GITHUB_REPO_URL = "https://github.com/RyanLeeZH-CN/NOH-AN01-TEMPROOT";
+  static final String AUTHOR_NAME = "CoolApk@HuyaObserver";
 
   static final int REQ_EXPORT = 1001;
-  boolean exporting = false;
-  File pendingExportFile;
-  String pendingExportMime = "application/gzip";
 
+  static final String[] QUICK_CMDS = new String[] {
+      "id",
+      "su -v",
+      "getenforce",
+      "lsmod",
+      "/data/adb/ksu/bin/ksud --version",
+      "ps -ef | grep -E 'lspd|zygisk|stage5' | grep -v grep",
+      "ls -la /data/adb/modules",
+      "df -h /data"
+  };
+
+  // ---------- state ----------
   final Handler ui = new Handler(Looper.getMainLooper());
-  String selectedMode = MODE_MAGISK;
-  String activeMode = "";
-  String currentPage = "root";
+  M3Palette palette;
+  boolean en = false;
+  String themeMode = M3Palette.THEME_SYSTEM;
+  String seedKey = M3Palette.SEED_INDIGO;
+  boolean keepScreenOn = true;
+
+  String selectedMode = SystemInspector.MODE_KSU;
+  String currentPage = PAGE_HOME;
   boolean busy = false;
-  boolean rooted = false;
+  int busyStage = 0;
+  long busyStartMs = 0L;
+  String busyLastLine = "";
   boolean commandBusy = false;
+  boolean exporting = false;
   boolean announced = false;
+  boolean compatWarnShown = false;
+  boolean pendingSoftReboot = false;
 
-  // ---------- helpers ----------
-  int dp(float v) {
-    return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+  SystemInspector.EnvSnapshot envSnap = new SystemInspector.EnvSnapshot();
+  List<SystemInspector.ModuleInfo> modulesList = new ArrayList<SystemInspector.ModuleInfo>();
+  final List<String> cmdHistory = new ArrayList<String>();
+  int cmdHistoryIdx = -1;
+
+  String logBuffer = "";
+  String inputDraft = "";
+  File pendingExportFile;
+
+  // ---------- active views ----------
+  LinearLayout rootLayout;
+  LinearLayout topBar;
+  FrameLayout topPowerBtn;
+  M3Widgets.M3ProgressBar topLoadingBar;
+  M3SwipePager pager;
+  ScrollView homeScroll, modulesScroll, deviceScroll;
+  LinearLayout homeBody, modulesBody, deviceBody, terminalPage;
+  M3Widgets.NavDest[] navDests;
+  ImageView homeRefreshIcon;
+
+  // ---------- animation state ----------
+  int loadingCount = 0;
+  boolean refreshing = false;
+  boolean topBarScrolled = false;
+  ValueAnimator topBarColorAnim;
+  boolean animateHomeEntrance = true;
+  boolean animateModulesEntrance = false;
+  boolean animateDeviceEntrance = false;
+  String lastPoppedMode = "";
+
+  // terminal views
+  ScrollView logScroll;
+  TextView logView;
+  EditText cmdInput;
+  LinearLayout btnExport, btnRunCmd, quickCmdRow;
+  TextView btnExportLabel;
+
+  // live busy stepper views (updated in-place without tearing down animations)
+  LinearLayout activeBusyCard;
+  TextView busyTimerTv;
+  TextView busySnipTv;
+  int renderedBusyStage = -1;
+
+  // live timer for exploit progress
+  final Runnable busyTicker = new Runnable() {
+    public void run() {
+      if (!busy) return;
+      updateBusyCardInPlace();
+      ui.postDelayed(this, 1000);
+    }
+  };
+
+  String tr(String zh, String enText) {
+    return en ? enText : zh;
   }
 
-  GradientDrawable roundRect(int fill, float radiusDp, int strokeColor, float strokeDp) {
-    GradientDrawable g = new GradientDrawable();
-    g.setShape(GradientDrawable.RECTANGLE);
-    g.setCornerRadius(dp(radiusDp));
-    g.setColor(fill);
-    if (strokeDp > 0f) g.setStroke(Math.max(1, dp(strokeDp)), strokeColor);
-    return g;
+  String[] exploitStages() {
+    if (en) {
+      return new String[] {
+          "Locate kernel base (KASLR)",
+          "Leak mm_struct (KernelSnitch)",
+          "Page reclaim & arb-write (GhostLock)",
+          "Escalate creds & permissive SELinux",
+          "Deploy runtime & activate modules"
+      };
+    }
+    return new String[] {
+        "定位内核基址 (KASLR)",
+        "侧信道地址泄漏 (KernelSnitch)",
+        "页回收与竞态写原语 (GhostLock)",
+        "进程提权与 SELinux 放行",
+        "部署运行环境与激活模块"
+    };
   }
 
-  GradientDrawable gradient(int c1, int c2, float radiusDp) {
-    GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{c1, c2});
-    g.setShape(GradientDrawable.RECTANGLE);
-    g.setCornerRadius(dp(radiusDp));
-    return g;
+  String[] quickCmdLabels() {
+    if (en) {
+      return new String[] { "id", "su -v", "SELinux", "lsmod", "ksud", "Daemons", "Modules", "Storage" };
+    }
+    return new String[] { "id", "su -v", "SELinux", "lsmod", "ksud 版本", "守护进程", "模块目录", "存储空间" };
   }
 
-  Drawable ripple(Drawable content, int color) {
-    return new RippleDrawable(ColorStateList.valueOf(color), content, null);
+  String magiskWarnText() {
+    if (en) {
+      return "Magisk-compatible mode is an experimental userspace fallback. Use KernelSU mode whenever possible.\n\n"
+          + "Known limitations:\n"
+          + "• Not kernel-level root: only mounts su to /system/bin via OverlayFS + socket daemon.\n"
+          + "• No module system: /data/adb/modules scripts (post-fs-data.sh / service.sh) are not executed.\n"
+          + "• No authorization policy: any local process connecting to the socket receives root.\n"
+          + "• Mount constraints: /data (f2fs) cannot serve as OverlayFS upperdir, falling back to 8MB tmpfs.\n"
+          + "• Lower success rate: higher race-reboot probability than KernelSU mode.\n\n"
+          + "Tip: Prefer KernelSU mode. If retrying Magisk mode, run on a clean boot while keeping the app in the foreground.";
+    }
+    return "Magisk 兼容模式是实验性用户态方案，仅建议在 KernelSU 模式失败时作为备选。\n\n"
+        + "已知限制：\n"
+        + "• 非内核级 Root：仅通过后台命令服务 + OverlayFS 将 su 挂载至 /system/bin。\n"
+        + "• 无模块系统：/data/adb/modules 不会自动执行 post-fs-data.sh / service.sh。\n"
+        + "• 无授权管控：任意本地进程连接套接字即可获取 root，无白名单。\n"
+        + "• 挂载受限：/data（f2fs）不支持作 OverlayFS upperdir，回退至 8MB tmpfs。\n"
+        + "• 命中率偏低：触发阶段竞态重启概率高于 KernelSU 模式。\n\n"
+        + "建议：优先使用 KernelSU 模式；如需尝试 Magisk 模式，请在干净重启后保持前台亮屏执行。";
   }
 
-  int alphaColor(int color, int alpha) {
-    return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
+  // ---------- lifecycle ----------
+  @Override protected void onCreate(Bundle savedInstanceState) {
+    super.onCreate(savedInstanceState);
+    SharedPreferences sp = getSharedPreferences("noh", MODE_PRIVATE);
+    selectedMode = sp.getString("mode", SystemInspector.MODE_KSU);
+    if (!SystemInspector.MODE_KSU.equals(selectedMode) && !SystemInspector.MODE_MAGISK.equals(selectedMode)) {
+      selectedMode = SystemInspector.MODE_KSU;
+    }
+    themeMode = sp.getString("theme_mode", M3Palette.THEME_SYSTEM);
+    seedKey = sp.getString("seed_theme", M3Palette.SEED_INDIGO);
+    keepScreenOn = sp.getBoolean("keep_screen_on", true);
+    en = I18n.isEn(this);
+
+    String prevLog = readFile(new File(getFilesDir(), "noh_ui.log"));
+    logBuffer = prevLog.length() > 0
+        ? trimLog(prevLog)
+        : tr("准备就绪。选择模式后点击激活即可查看实时内核与部署日志。\n",
+             "Ready. Choose a mode and tap Activate to view live kernel and deployment logs.\n");
+
+    applyScreenOnFlag();
+    if (getIntent() != null && getIntent().getBooleanExtra("noh_preview_busy", false)) {
+      busy = true;
+      busyStage = 0;
+      busyStartMs = System.currentTimeMillis() - 16000L;
+      busyLastLine = "[  10.622] [*] preview: pulsing dot clipping check";
+    }
+    rebuildUi(false);
+    refreshAll(false);
+    if (busy) {
+      ui.removeCallbacks(busyTicker);
+      ui.postDelayed(busyTicker, 1000);
+    }
   }
 
-  int blendColor(int accent) {
-    int r = (Color.red(accent) + 24) / 4;
-    int g = (Color.green(accent) + 24) / 4;
-    int b = (Color.blue(accent) + 24) / 4;
-    return Color.rgb(r, g, b);
+  @Override protected void onResume() {
+    super.onResume();
+    if (!busy) refreshAll(false);
   }
 
-  static String modeLabel(String mode) {
-    return MODE_KSU.equals(mode) ? "KernelSU" : "Magisk";
+  @Override public void onConfigurationChanged(Configuration newConfig) {
+    super.onConfigurationChanged(newConfig);
+    boolean nextEn = I18n.isEn(this);
+    if (M3Palette.THEME_SYSTEM.equals(themeMode) || nextEn != en) {
+      rebuildUi(true);
+    }
   }
 
-  static int modeAccent(String mode) {
-    return MODE_KSU.equals(mode) ? C_KSU : C_MAGISK;
+  void applyScreenOnFlag() {
+    if (keepScreenOn) {
+      getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    } else {
+      getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
   }
 
-  // ---------- device info ----------
-  static String sysProp(String key, String def) {
+  void applyWindowBars(M3Palette p) {
+    getWindow().setStatusBarColor(p.surface);
+    getWindow().setNavigationBarColor(p.surfaceContainer);
     try {
-      Class<?> c = Class.forName("android.os.SystemProperties");
-      java.lang.reflect.Method m = c.getMethod("get", String.class, String.class);
-      Object v = m.invoke(null, key, def);
-      return v == null ? def : String.valueOf(v);
-    } catch (Throwable t) { return def; }
+      int flags = p.isDark ? 0 : (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+      getWindow().getDecorView().setSystemUiVisibility(flags);
+    } catch (Throwable ignored) { }
   }
 
-  static String readSmall(String path, int max) {
-    StringBuilder sb = new StringBuilder();
-    try {
-      Reader r = new FileReader(path);
-      char[] b = new char[4096];
-      int n;
-      while ((n = r.read(b)) > 0 && sb.length() < max) sb.append(b, 0, n);
-      r.close();
-    } catch (Throwable t) { }
-    return sb.toString();
+  // ---------- UI construction & live theme/language rebuild ----------
+  void rebuildUi(boolean animate) {
+    if (cmdInput != null) inputDraft = cmdInput.getText().toString();
+    en = I18n.isEn(this);
+    palette = M3Palette.resolve(this, themeMode, seedKey);
+    applyWindowBars(palette);
+
+    final M3Palette p = palette;
+    rootLayout = new LinearLayout(this);
+    rootLayout.setOrientation(LinearLayout.VERTICAL);
+    rootLayout.setBackgroundColor(p.background);
+
+    // ===== MD3 Top App Bar: KirinSU | [About] [Language] [Power] =====
+    topBar = new LinearLayout(this);
+    topBar.setOrientation(LinearLayout.HORIZONTAL);
+    topBar.setGravity(Gravity.CENTER_VERTICAL);
+    topBar.setBackgroundColor(p.surface);
+    topBar.setPadding(M3Widgets.dp(this, 18), M3Widgets.dp(this, 12), M3Widgets.dp(this, 12), M3Widgets.dp(this, 10));
+    topBar.setMinimumHeight(M3Widgets.dp(this, 60));
+
+    TextView appTitle = new TextView(this);
+    appTitle.setText("KirinSU");
+    appTitle.setTextColor(p.onSurface);
+    appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f);
+    appTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    appTitle.setSingleLine(true);
+    topBar.addView(appTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    // Left-to-right: 1. About, 2. Language, 3. Power
+    FrameLayout aboutBtn = M3Widgets.iconButton(this, p, "ic_info", tr("关于本软件", "About"), p.onSurfaceVariant);
+    aboutBtn.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) { showAboutDialog(); }
+    });
+    topBar.addView(aboutBtn);
+
+    FrameLayout langBtn = M3Widgets.iconButton(this, p, "ic_language", tr("切换语言", "Language"), p.onSurfaceVariant);
+    langBtn.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) { showLanguageDialog(); }
+    });
+    topBar.addView(langBtn);
+
+    topPowerBtn = M3Widgets.iconButton(this, p, "ic_power", tr("电源与高级重启菜单", "Power Menu"), p.onSurfaceVariant);
+    topPowerBtn.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) {
+        if (envSnap.rooted) showPowerMenuDialog();
+      }
+    });
+    topBar.addView(topPowerBtn);
+
+    rootLayout.addView(topBar, new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+    // Global M3 indeterminate loading bar directly under Top App Bar
+    topLoadingBar = new M3Widgets.M3ProgressBar(this, p, 3);
+    topLoadingBar.root.setVisibility(loadingCount > 0 ? View.VISIBLE : View.GONE);
+    topLoadingBar.root.setAlpha(loadingCount > 0 ? 1f : 0f);
+    if (loadingCount > 0) topLoadingBar.setIndeterminate(true);
+    rootLayout.addView(topLoadingBar.root, new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, M3Widgets.dp(this, 3)));
+
+    // ===== Swipeable Content Pager (4 Pages) =====
+    pager = new M3SwipePager(this);
+    rootLayout.addView(pager, new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+    // 1. Home
+    homeScroll = makePageScroll();
+    homeBody = makePageBody();
+    homeScroll.addView(homeBody);
+    pager.addView(homeScroll);
+
+    // 2. Modules & Toolbox
+    modulesScroll = makePageScroll();
+    modulesBody = makePageBody();
+    modulesScroll.addView(modulesBody);
+    pager.addView(modulesScroll);
+
+    // 3. Terminal & Logs
+    terminalPage = buildTerminalPage(p);
+    pager.addView(terminalPage);
+
+    // 4. Device & Settings
+    deviceScroll = makePageScroll();
+    deviceBody = makePageBody();
+    deviceScroll.addView(deviceBody);
+    pager.addView(deviceScroll);
+
+    pager.setOnPageChangeListener(new M3SwipePager.OnPageChangeListener() {
+      public void onPageSelected(int index) {
+        onPagerPageSelected(index);
+      }
+    });
+
+    // ===== MD3 Bottom Navigation Bar =====
+    navDests = new M3Widgets.NavDest[] {
+        new M3Widgets.NavDest(PAGE_HOME, tr("主页", "Home"), "ic_nav_home_outlined", "ic_nav_home_filled"),
+        new M3Widgets.NavDest(PAGE_MODULES, tr("模块", "Modules"), "ic_nav_modules_outlined", "ic_nav_modules_filled"),
+        new M3Widgets.NavDest(PAGE_TERMINAL, tr("终端", "Terminal"), "ic_nav_terminal_outlined", "ic_nav_terminal_filled"),
+        new M3Widgets.NavDest(PAGE_DEVICE, tr("设备", "Device"), "ic_nav_device_outlined", "ic_nav_device_filled")
+    };
+    LinearLayout navBar = M3Widgets.buildNavBar(this, p, navDests, new M3Widgets.OnNavSelect() {
+      public void onNavSelected(String key) { showPage(key, true); }
+    });
+    rootLayout.addView(navBar, new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+    setContentView(rootLayout);
+    if (animate) {
+      Fade fade = new Fade();
+      fade.setDuration(150);
+      TransitionManager.beginDelayedTransition(rootLayout, fade);
+    }
+
+    animateHomeEntrance = PAGE_HOME.equals(currentPage);
+    animateModulesEntrance = PAGE_MODULES.equals(currentPage);
+    animateDeviceEntrance = PAGE_DEVICE.equals(currentPage);
+    topBarScrolled = false;
+    renderAllPages();
+    showPage(currentPage, false);
   }
 
-  String emuiShort() {
-    String e = sysProp("ro.build.version.emui", "");
-    // EmotionUI_11.0.0 / EmotionUI 11.0.0 ...
-    if (e.length() > 0) {
-      String num = "";
-      for (int k = 0; k < e.length(); k++) {
-        char ch = e.charAt(k);
-        if (ch >= '0' && ch <= '9') {
-          int s = k;
-          while (k + 1 < e.length() && ((e.charAt(k + 1) >= '0' && e.charAt(k + 1) <= '9') || e.charAt(k + 1) == '.')) k++;
-          String seg = e.substring(s, k + 1);
-          if (seg.indexOf('.') >= 0) { num = seg.substring(0, seg.indexOf('.')); break; }
+  int pageIndex(String page) {
+    if (PAGE_MODULES.equals(page)) return 1;
+    if (PAGE_TERMINAL.equals(page)) return 2;
+    if (PAGE_DEVICE.equals(page)) return 3;
+    return 0;
+  }
+
+  String pageKey(int index) {
+    if (index == 1) return PAGE_MODULES;
+    if (index == 2) return PAGE_TERMINAL;
+    if (index == 3) return PAGE_DEVICE;
+    return PAGE_HOME;
+  }
+
+  void beginLoading() {
+    ui.post(new Runnable() {
+      public void run() {
+        loadingCount++;
+        if (topLoadingBar != null && loadingCount == 1) {
+          topLoadingBar.root.animate().cancel();
+          topLoadingBar.root.setVisibility(View.VISIBLE);
+          topLoadingBar.root.setAlpha(0f);
+          topLoadingBar.setIndeterminate(true);
+          topLoadingBar.root.animate().alpha(1f).setDuration(160).start();
         }
       }
-      if (num.length() > 0) return "EMUI " + num;
-      return e;
-    }
-    return "Android " + Build.VERSION.RELEASE;
+    });
   }
 
-  String memTotalText() {
-    String s = readSmall("/proc/meminfo", 2048);
-    int i = s.indexOf("MemTotal:");
-    if (i >= 0) {
-      int j = s.indexOf('\n', i);
-      String line = s.substring(i + 9, j < 0 ? s.length() : j).trim();
-      String[] p = line.split("\\s+");
+  void endLoading() {
+    ui.post(new Runnable() {
+      public void run() {
+        loadingCount = Math.max(0, loadingCount - 1);
+        if (topLoadingBar != null && loadingCount == 0) {
+          final M3Widgets.M3ProgressBar bar = topLoadingBar;
+          bar.root.animate().cancel();
+          bar.root.animate().alpha(0f).setDuration(180)
+              .setListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator animation) {
+                  if (loadingCount == 0) {
+                    bar.setIndeterminate(false);
+                    bar.root.setVisibility(View.GONE);
+                  }
+                }
+              }).start();
+        }
+      }
+    });
+  }
+
+  ScrollView makePageScroll() {
+    ScrollView sv = new ScrollView(this);
+    sv.setFillViewport(true);
+    sv.setVerticalScrollBarEnabled(true);
+    sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+    sv.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+      public void onScrollChange(View v, int sx, int sy, int osx, int osy) {
+        updateTopBarElevation(sy > M3Widgets.dp(MainActivity.this, 6));
+      }
+    });
+    return sv;
+  }
+
+  LinearLayout makePageBody() {
+    LinearLayout ll = new LinearLayout(this);
+    ll.setOrientation(LinearLayout.VERTICAL);
+    ll.setPadding(M3Widgets.dp(this, 16), M3Widgets.dp(this, 6), M3Widgets.dp(this, 16), M3Widgets.dp(this, 24));
+    ll.setLayoutParams(new ScrollView.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    return ll;
+  }
+
+  FrameLayout.LayoutParams matchParams() {
+    return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+  }
+
+  void updateTopBarElevation(boolean scrolled) {
+    if (topBar == null || palette == null) return;
+    if (scrolled == topBarScrolled) return;
+    topBarScrolled = scrolled;
+    int from = scrolled ? palette.surface : palette.surfaceContainer;
+    int to = scrolled ? palette.surfaceContainer : palette.surface;
+    if (topBarColorAnim != null) topBarColorAnim.cancel();
+    topBarColorAnim = ValueAnimator.ofArgb(from, to);
+    topBarColorAnim.setDuration(180);
+    topBarColorAnim.setInterpolator(M3Widgets.EMPHASIZED_DECEL);
+    topBarColorAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+      public void onAnimationUpdate(ValueAnimator anim) {
+        int c = (Integer) anim.getAnimatedValue();
+        if (topBar != null) topBar.setBackgroundColor(c);
+        getWindow().setStatusBarColor(c);
+      }
+    });
+    topBarColorAnim.start();
+  }
+
+  void onPagerPageSelected(int index) {
+    String page = pageKey(index);
+    currentPage = page;
+    M3Widgets.updateNavBar(this, palette, navDests, currentPage, true);
+
+    boolean scrolled = false;
+    if (PAGE_HOME.equals(page) && homeScroll != null) scrolled = homeScroll.getScrollY() > M3Widgets.dp(this, 6);
+    else if (PAGE_MODULES.equals(page) && modulesScroll != null) scrolled = modulesScroll.getScrollY() > M3Widgets.dp(this, 6);
+    else if (PAGE_DEVICE.equals(page) && deviceScroll != null) scrolled = deviceScroll.getScrollY() > M3Widgets.dp(this, 6);
+    updateTopBarElevation(scrolled);
+
+    if (PAGE_TERMINAL.equals(page)) {
+      scrollLogDown();
+    } else if (PAGE_DEVICE.equals(page)) {
+      renderDevicePage();
+    }
+  }
+
+  void showPage(String page, boolean animate) {
+    int idx = pageIndex(page);
+    boolean same = page.equals(currentPage);
+    currentPage = page;
+    if (pager != null) {
+      pager.setCurrentPage(idx, animate);
+    }
+    M3Widgets.updateNavBar(this, palette, navDests, currentPage, animate);
+
+    boolean scrolled = false;
+    if (PAGE_HOME.equals(page) && homeScroll != null) scrolled = homeScroll.getScrollY() > M3Widgets.dp(this, 6);
+    else if (PAGE_MODULES.equals(page) && modulesScroll != null) scrolled = modulesScroll.getScrollY() > M3Widgets.dp(this, 6);
+    else if (PAGE_DEVICE.equals(page) && deviceScroll != null) scrolled = deviceScroll.getScrollY() > M3Widgets.dp(this, 6);
+    updateTopBarElevation(scrolled);
+
+    if (same || !animate) {
+      if (PAGE_TERMINAL.equals(page)) {
+        scrollLogDown();
+      } else if (PAGE_DEVICE.equals(page)) {
+        renderDevicePage();
+      }
+    }
+  }
+
+  void updateNavBadges() {
+    if (navDests == null) return;
+    boolean showDot = pendingSoftReboot || (envSnap != null && envSnap.hasPendingUpdate);
+    for (int i = 0; i < navDests.length; i++) {
+      if (PAGE_MODULES.equals(navDests[i].key) && navDests[i].badgeDot != null) {
+        navDests[i].badgeDot.setVisibility(showDot ? View.VISIBLE : View.GONE);
+      }
+    }
+  }
+
+  void updateTopBarActions() {
+    if (topPowerBtn == null) return;
+    boolean rooted = envSnap != null && envSnap.rooted;
+    topPowerBtn.setEnabled(rooted);
+    topPowerBtn.setClickable(rooted);
+    topPowerBtn.setFocusable(rooted);
+    topPowerBtn.setAlpha(rooted ? 1.0f : 0.32f);
+  }
+
+  void renderAllPages() {
+    updateTopBarActions();
+    renderHomePage();
+    renderModulesPage();
+    refreshTerminalControls();
+    renderDevicePage();
+    updateNavBadges();
+  }
+
+  LinearLayout buildHomeRefreshChip(M3Palette p) {
+    LinearLayout chip = M3Widgets.assistChip(this, p, "ic_refresh", tr("刷新", "Refresh"));
+    homeRefreshIcon = null;
+    if (chip.getChildCount() > 0 && chip.getChildAt(0) instanceof ImageView) {
+      homeRefreshIcon = (ImageView) chip.getChildAt(0);
+      if (refreshing) M3Widgets.startSpin(homeRefreshIcon);
+    }
+    chip.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) {
+        Toast.makeText(MainActivity.this,
+            tr("正在刷新设备与 Root 状态…", "Refreshing device & root status…"),
+            Toast.LENGTH_SHORT).show();
+        refreshAll(true);
+      }
+    });
+    return chip;
+  }
+
+  // =========================================================================
+  // PAGE 1: HOME DASHBOARD
+  // =========================================================================
+  void renderHomePage() {
+    if (homeBody == null) return;
+    homeBody.removeAllViews();
+    final M3Palette p = palette;
+    final boolean rooted = envSnap.rooted;
+
+    // ----- 1. Hero Status Card (28dp) -----
+    if (busy) {
+      homeBody.addView(buildBusyStepperCard(p));
+    } else {
+      activeBusyCard = null;
+      busyTimerTv = null;
+      busySnipTv = null;
+      renderedBusyStage = -1;
+      if (rooted) {
+        homeBody.addView(buildRootedHeroCard(p));
+      } else {
+        homeBody.addView(buildUnrootedHeroCard(p));
+      }
+    }
+
+    // ----- 2. 2x2 Environment Glance Grid -----
+    LinearLayout glanceHead = new LinearLayout(this);
+    glanceHead.setOrientation(LinearLayout.HORIZONTAL);
+    glanceHead.setGravity(Gravity.CENTER_VERTICAL);
+    TextView glanceSec = M3Widgets.sectionTitle(this, p,
+        rooted ? tr("运行环境状态", "Runtime Status") : tr("设备与就绪概览", "Device Overview"));
+    glanceHead.addView(glanceSec, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    if (rooted) {
+      glanceHead.addView(buildHomeRefreshChip(p));
+    }
+    LinearLayout.LayoutParams gslp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    gslp.topMargin = M3Widgets.dp(this, 18);
+    gslp.leftMargin = M3Widgets.dp(this, 4);
+    gslp.bottomMargin = M3Widgets.dp(this, 8);
+    homeBody.addView(glanceHead, gslp);
+
+    if (rooted) {
+      LinearLayout row1 = new LinearLayout(this);
+      row1.setOrientation(LinearLayout.HORIZONTAL);
+      row1.addView(buildGlanceTile(p, "ic_shield_check", tr("SELinux 与守护", "SELinux & Daemon"),
+          envSnap.selinux, tr("命令套接字在线", "Root socket online"), null), tileLp(true));
+      row1.addView(buildGlanceTile(p, "ic_layers", tr("Zygisk 环境", "Zygisk Status"),
+          envSnap.getZygiskText(en),
+          envSnap.zygiskInstalled ? "Zygisk Next" : tr("可按需安装", "Optional module"), null), tileLp(false));
+      homeBody.addView(row1);
+
+      LinearLayout row2 = new LinearLayout(this);
+      row2.setOrientation(LinearLayout.HORIZONTAL);
+      LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      r2lp.topMargin = M3Widgets.dp(this, 10);
+      String rtLabel = envSnap.systemRuntime.length() > 0 ? envSnap.systemRuntime : tr("未知", "Unknown");
+      String lspdVal = envSnap.lspdPid.length() > 0 ? tr("运行中", "Running") : tr("未运行", "Stopped");
+      String lspdSub = (envSnap.lspdPid.length() > 0 ? ("PID " + envSnap.lspdPid + " · ") : "") + rtLabel;
+      row2.addView(buildGlanceTile(p, "ic_kernel", tr("LSPosed 框架", "LSPosed"), lspdVal, lspdSub, null), tileLp(true));
+      String modVal = envSnap.enabledModules + " / " + envSnap.totalModules;
+      row2.addView(buildGlanceTile(p, "ic_nav_modules_outlined", tr("已装模块", "Modules"),
+          modVal + tr(" 已启用", " enabled"), tr("点击前往管理 →", "Tap to manage →"), new Runnable() {
+            public void run() { showPage(PAGE_MODULES, true); }
+          }), tileLp(false));
+      homeBody.addView(row2, r2lp);
+    } else {
+      final SystemInspector.TargetCheck tc = envSnap.targetCheck;
+      LinearLayout row1 = new LinearLayout(this);
+      row1.setOrientation(LinearLayout.HORIZONTAL);
+      String kernelSub = tc.kernelMatch
+          ? ("Kirin 9000 · " + Build.MODEL)
+          : tr("⚠ 与目标内核不一致", "⚠ Kernel mismatch");
+      row1.addView(buildGlanceTile(p, "ic_kernel", tr("目标内核", "Target Kernel"),
+          "Linux " + SystemInspector.kernelShort(), kernelSub,
+          tc.allMatch ? null : new Runnable() {
+            public void run() { showTargetMismatchDialog(tc, false); }
+          }), tileLp(true));
+
+      String emuiSub = tc.systemMatch
+          ? SystemInspector.firmwareShort()
+          : ("⚠ " + SystemInspector.firmwareShort());
+      row1.addView(buildGlanceTile(p, "ic_nav_device_outlined", tr("EMUI 版本", "EMUI Version"),
+          SystemInspector.emuiShort(), emuiSub, new Runnable() {
+            public void run() { showPage(PAGE_DEVICE, true); }
+          }), tileLp(false));
+      homeBody.addView(row1);
+
+      LinearLayout row2 = new LinearLayout(this);
+      row2.setOrientation(LinearLayout.HORIZONTAL);
+      LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      r2lp.topMargin = M3Widgets.dp(this, 10);
+      String wvSub = envSnap.webviewModern ? tr("支持模块 WebUI ✓", "WebUI supported ✓") : tr("建议升级至 12.x+", "Upgrade to 12.x+");
+      row2.addView(buildGlanceTile(p, "ic_layers", tr("华为 WebView", "Huawei WebView"),
+          envSnap.webviewVersion.length() > 0 ? envSnap.webviewVersion : tr("未知", "Unknown"), wvSub, null), tileLp(true));
+
+      row2.addView(buildGlanceTile(p, "ic_open_external", tr("KernelSU 管理器", "KernelSU Manager"),
+          envSnap.ksuManagerInstalled ? tr("已安装", "Installed") : tr("未安装", "Not installed"),
+          envSnap.ksuManagerInstalled ? envSnap.ksuManagerVersion : tr("激活时自动部署", "Auto-installed"), new Runnable() {
+            public void run() {
+              if (envSnap.ksuManagerInstalled) openManager();
+              else showPage(PAGE_MODULES, true);
+            }
+          }), tileLp(false));
+      homeBody.addView(row2, r2lp);
+    }
+
+    // ----- 3. Mode Selection + Refresh Button + Primary CTA (Unrooted only) -----
+    if (!rooted) {
+      LinearLayout modeHead = new LinearLayout(this);
+      modeHead.setOrientation(LinearLayout.HORIZONTAL);
+      modeHead.setGravity(Gravity.CENTER_VERTICAL);
+      TextView modeSec = M3Widgets.sectionTitle(this, p, tr("选择激活模式", "Activation Mode"));
+      modeHead.addView(modeSec, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      modeHead.addView(buildHomeRefreshChip(p));
+      LinearLayout.LayoutParams mslp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      mslp.topMargin = M3Widgets.dp(this, 18);
+      mslp.leftMargin = M3Widgets.dp(this, 4);
+      mslp.bottomMargin = M3Widgets.dp(this, 8);
+      homeBody.addView(modeHead, mslp);
+
+      // Full-width stacked M3 selectable mode cards (KernelSU first!)
+      boolean ksuSel = SystemInspector.MODE_KSU.equals(selectedMode);
+      homeBody.addView(buildModeOptionCard(
+          p, "ic_kernel", tr("KernelSU 模式", "KernelSU Mode"), tr("推荐", "Recommended"),
+          tr("加载源码编译的 kernelsu_noh.ko 内核模块，支持超级用户授权持久化、Zygisk Next / LSPosed 模块与无损软重启。",
+             "Loads kernelsu_noh.ko LKM with persistent superuser allowlist, Zygisk Next / LSPosed modules, and soft reboot."),
+          ksuSel, false, new Runnable() {
+            public void run() { selectMode(SystemInspector.MODE_KSU); }
+          }));
+
+      LinearLayout magCard = buildModeOptionCard(
+          p, "ic_layers", tr("Magisk 兼容模式", "Magisk Compat Mode"), tr("备选", "Fallback"),
+          tr("用户态守护进程 + OverlayFS 提供全局 /system/bin/su。不含模块系统与授权管理，仅建议在 KernelSU 失败时尝试。",
+             "Userspace daemon + OverlayFS exposing /system/bin/su. No module hooks or grant UI; fallback option only."),
+          !ksuSel, true, new Runnable() {
+            public void run() { selectMode(SystemInspector.MODE_MAGISK); }
+          });
+      LinearLayout.LayoutParams mclp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      mclp.topMargin = M3Widgets.dp(this, 10);
+      homeBody.addView(magCard, mclp);
+
+      // Large Hero Filled Pill Button (56dp height, 28dp radius, flat primary)
+      String ctaText = busy
+          ? tr("正在激活，请保持屏幕常亮…", "Activating, keep screen on…")
+          : tr("一键激活 " + modeLabel(selectedMode) + " 模式", "Activate " + modeLabel(selectedMode) + " Mode");
+      LinearLayout ctaBtn = M3Widgets.filledButton(this, p, "ic_bolt", ctaText, true);
+      ctaBtn.setEnabled(!busy);
+      ctaBtn.setAlpha(busy ? 0.55f : 1f);
+      ctaBtn.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) {
+          if (!busy && !envSnap.rooted) requestStartSelectedMode();
+        }
+      });
+      LinearLayout.LayoutParams ctalp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      ctalp.topMargin = M3Widgets.dp(this, 16);
+      homeBody.addView(ctaBtn, ctalp);
+    }
+
+    // ----- 4. Safety & Lifecycle Card -----
+    LinearLayout tipCard = M3Widgets.filledCard(this, p.warningContainer, 20f, 16, 13);
+    LinearLayout tipRow = new LinearLayout(this);
+    tipRow.setOrientation(LinearLayout.HORIZONTAL);
+    tipRow.setGravity(Gravity.TOP);
+    ImageView warnIc = M3Widgets.iconView(this, "ic_warning", 18, p.onWarningContainer);
+    LinearLayout.LayoutParams wilp = new LinearLayout.LayoutParams(M3Widgets.dp(this, 18), M3Widgets.dp(this, 18));
+    wilp.topMargin = M3Widgets.dp(this, 2);
+    wilp.rightMargin = M3Widgets.dp(this, 10);
+    tipRow.addView(warnIc, wilp);
+
+    TextView tipText = new TextView(this);
+    tipText.setText(rooted
+        ? tr("保活提醒：当前为单次开机临时 Root，生效期间请勿强行停止（Force Stop）本应用；安装或开关模块后请使用「软重启」；如需更新 APK 或切换模式请先完整重启手机。",
+             "Keep Alive: Temporary root resets on reboot. Do not force-stop this app while active. Use Soft Reboot after toggling modules, and full-reboot before updating the APK.")
+        : tr("使用须知：触发阶段受内核并发时序影响，若未命中手机将自动重启，开机后重开 App 再试即可（模式会自动记住）。激活成功后请勿强行关闭本 App。",
+             "Notice: Kernel race timing may occasionally trigger an automatic reboot; reopen the app after boot and retry. Do not force-stop this app once activated."));
+    tipText.setTextColor(p.onWarningContainer);
+    tipText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+    tipText.setLineSpacing(M3Widgets.dp(this, 2.5f), 1.0f);
+    tipRow.addView(tipText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    tipCard.addView(tipRow);
+
+    LinearLayout.LayoutParams tiplp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    tiplp.topMargin = M3Widgets.dp(this, 16);
+    homeBody.addView(tipCard, tiplp);
+
+    if (animateHomeEntrance) {
+      animateHomeEntrance = false;
+      M3Widgets.animateStaggeredEntrance(homeBody);
+    }
+  }
+
+  LinearLayout.LayoutParams tileLp(boolean isLeft) {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+    if (isLeft) lp.rightMargin = M3Widgets.dp(this, 5);
+    else lp.leftMargin = M3Widgets.dp(this, 5);
+    return lp;
+  }
+
+  LinearLayout buildUnrootedHeroCard(M3Palette p) {
+    LinearLayout card = M3Widgets.filledCard(this, p.surfaceContainerHigh, 28f, 18, 18);
+
+    LinearLayout topRow = new LinearLayout(this);
+    topRow.setOrientation(LinearLayout.HORIZONTAL);
+    topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+    FrameLayout badge = new FrameLayout(this);
+    badge.setBackground(M3Widgets.oval(this, p.surfaceContainerHighest, 0, 0f));
+    ImageView iv = M3Widgets.iconView(this, "ic_shield_outline", 24, p.onSurfaceVariant);
+    badge.addView(iv, new FrameLayout.LayoutParams(M3Widgets.dp(this, 24), M3Widgets.dp(this, 24), Gravity.CENTER));
+    topRow.addView(badge, new LinearLayout.LayoutParams(M3Widgets.dp(this, 48), M3Widgets.dp(this, 48)));
+
+    LinearLayout col = new LinearLayout(this);
+    col.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    clp.leftMargin = M3Widgets.dp(this, 14);
+    topRow.addView(col, clp);
+
+    TextView t1 = new TextView(this);
+    t1.setText(tr("未激活临时 Root", "Root Inactive"));
+    t1.setTextColor(p.onSurface);
+    t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
+    t1.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    col.addView(t1);
+
+    TextView t2 = new TextView(this);
+    t2.setText(tr("CVE-2026-43499 · 重启后自动无痕恢复", "CVE-2026-43499 · Resets cleanly on reboot"));
+    t2.setTextColor(p.onSurfaceVariant);
+    t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+    LinearLayout.LayoutParams t2lp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    t2lp.topMargin = M3Widgets.dp(this, 3);
+    col.addView(t2, t2lp);
+    card.addView(topRow);
+
+    // Pre-flight compatibility pill
+    final SystemInspector.TargetCheck tc = envSnap.targetCheck;
+    TextView pill;
+    if (!tc.allMatch) {
+      pill = M3Widgets.badgePill(this,
+          tr("⚠ 系统或内核与目标版本不一致（点击查看）", "⚠ Target firmware/kernel mismatch (Tap)"),
+          p.errorContainer, p.onErrorContainer);
+      pill.setClickable(true);
+      pill.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) { showTargetMismatchDialog(tc, false); }
+      });
+    } else {
+      pill = M3Widgets.badgePill(this,
+          tr("目标系统与内核已匹配", "Target system & kernel matched"),
+          p.successContainer, p.onSuccessContainer);
+    }
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    plp.topMargin = M3Widgets.dp(this, 14);
+    card.addView(pill, plp);
+    return card;
+  }
+
+  LinearLayout buildRootedHeroCard(M3Palette p) {
+    LinearLayout card = M3Widgets.filledCard(this, p.primaryContainer, 28f, 18, 18);
+    boolean ksu = SystemInspector.MODE_KSU.equals(envSnap.activeMode);
+
+    LinearLayout topRow = new LinearLayout(this);
+    topRow.setOrientation(LinearLayout.HORIZONTAL);
+    topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+    FrameLayout badge = new FrameLayout(this);
+    badge.setBackground(M3Widgets.oval(this, p.primary, 0, 0f));
+    ImageView iv = M3Widgets.iconView(this, "ic_shield_check", 24, p.onPrimary);
+    badge.addView(iv, new FrameLayout.LayoutParams(M3Widgets.dp(this, 24), M3Widgets.dp(this, 24), Gravity.CENTER));
+    topRow.addView(badge, new LinearLayout.LayoutParams(M3Widgets.dp(this, 48), M3Widgets.dp(this, 48)));
+
+    LinearLayout col = new LinearLayout(this);
+    col.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    clp.leftMargin = M3Widgets.dp(this, 14);
+    topRow.addView(col, clp);
+
+    TextView t1 = new TextView(this);
+    t1.setText(tr("工作中 · " + modeLabel(envSnap.activeMode) + " 模式",
+                  "Working · " + modeLabel(envSnap.activeMode) + " Mode"));
+    t1.setTextColor(p.onPrimaryContainer);
+    t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17.5f);
+    t1.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    col.addView(t1);
+
+    String sub = ksu
+        ? (tr("LKM kernelsu_noh 已加载 · ", "LKM kernelsu_noh loaded · ")
+            + (envSnap.ksudVersion.length() > 0 ? envSnap.ksudVersion : "v32302"))
+        : (envSnap.magiskSuReady
+            ? tr("全局 /system/bin/su 与 OverlayFS 已就绪", "Global /system/bin/su & OverlayFS ready")
+            : tr("Root 命令服务在线", "Root command daemon online"));
+    TextView t2 = new TextView(this);
+    t2.setText(sub);
+    t2.setTextColor(M3Palette.withAlpha(p.onPrimaryContainer, 210));
+    t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+    LinearLayout.LayoutParams t2lp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    t2lp.topMargin = M3Widgets.dp(this, 3);
+    col.addView(t2, t2lp);
+    card.addView(topRow);
+
+    if (ksu) {
+      LinearLayout actRow = new LinearLayout(this);
+      actRow.setOrientation(LinearLayout.HORIZONTAL);
+      actRow.setGravity(Gravity.CENTER_VERTICAL);
+      LinearLayout.LayoutParams arlp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      arlp.topMargin = M3Widgets.dp(this, 16);
+
+      LinearLayout mgrBtn = M3Widgets.pillButton(this, p, "ic_open_external",
+          tr("打开管理器", "Manager"), p.primary, p.onPrimary, 0, 0f, false);
+      mgrBtn.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) { openManager(); }
+      });
+      LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+      mlp.rightMargin = M3Widgets.dp(this, 8);
+      actRow.addView(mgrBtn, mlp);
+
+      LinearLayout srBtn = M3Widgets.pillButton(this, p, "ic_restart",
+          tr("软重启", "Soft Reboot"), p.surfaceContainerLowest, p.onSurface, 0, 0f, false);
+      srBtn.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) { confirmSoftReboot(); }
+      });
+      actRow.addView(srBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      card.addView(actRow, arlp);
+    }
+    return card;
+  }
+
+  void updateBusyCardInPlace() {
+    if (!busy) return;
+    if (activeBusyCard == null || activeBusyCard.getParent() != homeBody || renderedBusyStage != busyStage) {
+      renderHomePage();
+      return;
+    }
+    if (busyTimerTv != null) {
+      long elapsed = Math.max(0L, (System.currentTimeMillis() - busyStartMs) / 1000L);
+      busyTimerTv.setText(String.format(Locale.US, "%02d:%02d", elapsed / 60, elapsed % 60));
+    }
+    if (busySnipTv != null && busyLastLine != null && busyLastLine.length() > 0) {
+      busySnipTv.setVisibility(View.VISIBLE);
+      busySnipTv.setText(busyLastLine);
+    }
+  }
+
+  LinearLayout buildBusyStepperCard(M3Palette p) {
+    LinearLayout card = M3Widgets.filledCard(this, p.secondaryContainer, 28f, 18, 18);
+    card.setClipChildren(false);
+    card.setClipToPadding(false);
+    activeBusyCard = card;
+    renderedBusyStage = busyStage;
+    String[] stages = exploitStages();
+
+    long elapsed = Math.max(0L, (System.currentTimeMillis() - busyStartMs) / 1000L);
+    String timerStr = String.format(Locale.US, "%02d:%02d", elapsed / 60, elapsed % 60);
+
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+
+    TextView title = new TextView(this);
+    title.setText(tr("正在激活 " + modeLabel(selectedMode) + " 模式…",
+                     "Activating " + modeLabel(selectedMode) + " Mode…"));
+    title.setTextColor(p.onSecondaryContainer);
+    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
+    title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    busyTimerTv = M3Widgets.badgePill(this, timerStr, p.primary, p.onPrimary);
+    head.addView(busyTimerTv);
+    card.addView(head);
+
+    M3Widgets.M3ProgressBar bar = new M3Widgets.M3ProgressBar(this, p, 6);
+    bar.setProgress((busyStage + 0.5f) / stages.length, true);
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, M3Widgets.dp(this, 6));
+    blp.topMargin = M3Widgets.dp(this, 12);
+    blp.bottomMargin = M3Widgets.dp(this, 10);
+    card.addView(bar.root, blp);
+
+    for (int i = 0; i < stages.length; i++) {
+      boolean done = i < busyStage;
+      boolean active = i == busyStage;
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setClipChildren(false);
+      row.setClipToPadding(false);
+      row.setPadding(0, M3Widgets.dp(this, 2f), 0, M3Widgets.dp(this, 2f));
+
+      // Dedicated 24dp slot gives generous margin on all 4 sides so pulsing dot is never clipped
+      FrameLayout dotSlot = new FrameLayout(this);
+      dotSlot.setClipChildren(false);
+      dotSlot.setClipToPadding(false);
+
+      if (active) {
+        View halo = new View(this);
+        halo.setBackground(M3Widgets.oval(this, M3Palette.withAlpha(p.primary, 68), 0, 0f));
+        dotSlot.addView(halo, new FrameLayout.LayoutParams(
+            M3Widgets.dp(this, 20), M3Widgets.dp(this, 20), Gravity.CENTER));
+        M3Widgets.startPulse(halo);
+
+        View core = new View(this);
+        core.setBackground(M3Widgets.oval(this, p.primary, 0, 0f));
+        dotSlot.addView(core, new FrameLayout.LayoutParams(
+            M3Widgets.dp(this, 12), M3Widgets.dp(this, 12), Gravity.CENTER));
+      } else {
+        FrameLayout dot = new FrameLayout(this);
+        int dotBg = done ? p.success : M3Palette.withAlpha(p.outline, 100);
+        dot.setBackground(M3Widgets.oval(this, dotBg, 0, 0f));
+        if (done) {
+          ImageView ck = M3Widgets.iconView(this, "ic_check", 12, Color.WHITE);
+          dot.addView(ck, new FrameLayout.LayoutParams(
+              M3Widgets.dp(this, 12), M3Widgets.dp(this, 12), Gravity.CENTER));
+        }
+        dotSlot.addView(dot, new FrameLayout.LayoutParams(
+            M3Widgets.dp(this, 18), M3Widgets.dp(this, 18), Gravity.CENTER));
+      }
+      row.addView(dotSlot, new LinearLayout.LayoutParams(M3Widgets.dp(this, 24), M3Widgets.dp(this, 24)));
+
+      TextView st = new TextView(this);
+      st.setText(stages[i]);
+      st.setTextColor(done || active ? p.onSecondaryContainer : M3Palette.withAlpha(p.onSecondaryContainer, 140));
+      st.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+      st.setTypeface(Typeface.create("sans-serif-medium", active ? Typeface.BOLD : Typeface.NORMAL));
+      LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+      stlp.leftMargin = M3Widgets.dp(this, 8);
+      row.addView(st, stlp);
+      card.addView(row);
+    }
+
+    busySnipTv = new TextView(this);
+    busySnipTv.setText(busyLastLine == null ? "" : busyLastLine);
+    busySnipTv.setTextColor(p.onSurfaceVariant);
+    busySnipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+    busySnipTv.setTypeface(Typeface.MONOSPACE);
+    busySnipTv.setMaxLines(2);
+    busySnipTv.setEllipsize(TextUtils.TruncateAt.END);
+    busySnipTv.setPadding(M3Widgets.dp(this, 10), M3Widgets.dp(this, 7), M3Widgets.dp(this, 10), M3Widgets.dp(this, 7));
+    busySnipTv.setBackground(M3Widgets.roundRect(this, p.surfaceContainerLowest, 12f, 0, 0f));
+    busySnipTv.setVisibility(busyLastLine != null && busyLastLine.length() > 0 ? View.VISIBLE : View.GONE);
+    LinearLayout.LayoutParams snlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    snlp.topMargin = M3Widgets.dp(this, 10);
+    card.addView(busySnipTv, snlp);
+
+    LinearLayout jumpBtn = M3Widgets.pillButton(this, p, "ic_nav_terminal_outlined",
+        tr("查看实时日志", "View Live Logs"), p.surfaceContainerLowest, p.primary, 0, 0f, false);
+    jumpBtn.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) { showPage(PAGE_TERMINAL, true); }
+    });
+    LinearLayout.LayoutParams jlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    jlp.gravity = Gravity.END;
+    jlp.topMargin = M3Widgets.dp(this, 10);
+    card.addView(jumpBtn, jlp);
+    return card;
+  }
+
+  LinearLayout buildGlanceTile(
+      M3Palette p, String iconName, String label, String value, String sub, final Runnable onClick) {
+    LinearLayout tile = M3Widgets.filledCard(this, p.surfaceContainerLow, 20f, 13, 13);
+    if (onClick != null) {
+      tile.setClickable(true);
+      tile.setFocusable(true);
+      tile.setBackground(M3Widgets.ripple(
+          M3Widgets.roundRect(this, p.surfaceContainerLow, 20f, 0, 0f), p.rippleOnSurface));
+      tile.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) { onClick.run(); }
+      });
+    }
+
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    ImageView iv = M3Widgets.iconView(this, iconName, 16, p.primary);
+    head.addView(iv, new LinearLayout.LayoutParams(M3Widgets.dp(this, 16), M3Widgets.dp(this, 16)));
+    TextView lbl = new TextView(this);
+    lbl.setText(label);
+    lbl.setTextColor(p.onSurfaceVariant);
+    lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+    lbl.setSingleLine(true);
+    lbl.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    llp.leftMargin = M3Widgets.dp(this, 6);
+    head.addView(lbl, llp);
+    tile.addView(head);
+
+    TextView val = new TextView(this);
+    val.setText(value);
+    val.setTextColor(p.onSurface);
+    val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+    val.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    val.setSingleLine(true);
+    val.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    vlp.topMargin = M3Widgets.dp(this, 8);
+    tile.addView(val, vlp);
+
+    TextView subTv = new TextView(this);
+    subTv.setText(sub);
+    subTv.setTextColor(p.onSurfaceVariant);
+    subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+    subTv.setSingleLine(true);
+    subTv.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    slp.topMargin = M3Widgets.dp(this, 2);
+    tile.addView(subTv, slp);
+    return tile;
+  }
+
+  LinearLayout buildModeOptionCard(
+      M3Palette p, String iconName, String title, String tag, String desc,
+      boolean selected, boolean warnTag, final Runnable onSelect) {
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.HORIZONTAL);
+    card.setGravity(Gravity.CENTER_VERTICAL);
+    card.setClickable(!busy);
+    card.setFocusable(!busy);
+    card.setPadding(M3Widgets.dp(this, 14), M3Widgets.dp(this, 14), M3Widgets.dp(this, 14), M3Widgets.dp(this, 14));
+    int fill = selected ? p.secondaryContainer : p.surfaceContainerLowest;
+    int stroke = selected ? p.primary : p.outlineVariant;
+    float strokeW = selected ? 2f : 1f;
+    card.setBackground(M3Widgets.ripple(M3Widgets.roundRect(this, fill, 20f, stroke, strokeW), p.rippleOnSurface));
+    card.setAlpha(busy ? 0.6f : 1f);
+
+    FrameLayout iconBox = new FrameLayout(this);
+    iconBox.setBackground(M3Widgets.roundRect(this, selected ? p.primary : p.surfaceContainerHigh, 14f, 0, 0f));
+    ImageView iv = M3Widgets.iconView(this, iconName, 20, selected ? p.onPrimary : p.onSurfaceVariant);
+    iconBox.addView(iv, new FrameLayout.LayoutParams(M3Widgets.dp(this, 20), M3Widgets.dp(this, 20), Gravity.CENTER));
+    card.addView(iconBox, new LinearLayout.LayoutParams(M3Widgets.dp(this, 40), M3Widgets.dp(this, 40)));
+
+    LinearLayout mid = new LinearLayout(this);
+    mid.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    mlp.leftMargin = M3Widgets.dp(this, 12);
+    mlp.rightMargin = M3Widgets.dp(this, 10);
+    card.addView(mid, mlp);
+
+    LinearLayout tRow = new LinearLayout(this);
+    tRow.setOrientation(LinearLayout.HORIZONTAL);
+    tRow.setGravity(Gravity.CENTER_VERTICAL);
+    TextView tvTitle = new TextView(this);
+    tvTitle.setText(title);
+    tvTitle.setTextColor(selected ? p.onSecondaryContainer : p.onSurface);
+    tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+    tvTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    tvTitle.setSingleLine(true);
+    tvTitle.setEllipsize(TextUtils.TruncateAt.END);
+    tRow.addView(tvTitle);
+
+    TextView pill = M3Widgets.badgePill(
+        this, tag,
+        warnTag ? p.warningContainer : p.primaryContainer,
+        warnTag ? p.onWarningContainer : p.onPrimaryContainer);
+    LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    plp.leftMargin = M3Widgets.dp(this, 6);
+    tRow.addView(pill, plp);
+    mid.addView(tRow);
+
+    TextView tvDesc = new TextView(this);
+    tvDesc.setText(desc);
+    tvDesc.setTextColor(p.onSurfaceVariant);
+    tvDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+    tvDesc.setLineSpacing(M3Widgets.dp(this, 2f), 1.0f);
+    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    dlp.topMargin = M3Widgets.dp(this, 4);
+    mid.addView(tvDesc, dlp);
+
+    FrameLayout radio = new FrameLayout(this);
+    if (selected) {
+      radio.setBackground(M3Widgets.oval(this, p.primary, 0, 0f));
+      ImageView ck = M3Widgets.iconView(this, "ic_check", 14, p.onPrimary);
+      radio.addView(ck, new FrameLayout.LayoutParams(M3Widgets.dp(this, 14), M3Widgets.dp(this, 14), Gravity.CENTER));
+      if (title.equals(lastPoppedMode)) {
+        lastPoppedMode = "";
+        radio.setScaleX(0.4f);
+        radio.setScaleY(0.4f);
+        radio.animate().scaleX(1f).scaleY(1f)
+            .setDuration(260)
+            .setInterpolator(new OvershootInterpolator(2.0f))
+            .start();
+      }
+    } else {
+      radio.setBackground(M3Widgets.oval(this, Color.TRANSPARENT, p.outline, 1.5f));
+    }
+    card.addView(radio, new LinearLayout.LayoutParams(M3Widgets.dp(this, 22), M3Widgets.dp(this, 22)));
+
+    if (!busy) M3Widgets.attachPressScale(card, 0.985f);
+    card.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) { if (onSelect != null) onSelect.run(); }
+    });
+    return card;
+  }
+
+  // =========================================================================
+  // PAGE 2: MODULES & ROOT TOOLBOX
+  // =========================================================================
+  void renderModulesPage() {
+    if (modulesBody == null) return;
+    modulesBody.removeAllViews();
+    final M3Palette p = palette;
+    final boolean rooted = envSnap.rooted;
+
+    // Pending soft-reboot banner
+    if (rooted && (pendingSoftReboot || envSnap.hasPendingUpdate)) {
+      LinearLayout banner = M3Widgets.filledCard(this, p.primaryContainer, 20f, 14, 12);
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      TextView msg = new TextView(this);
+      msg.setText(tr("检测到模块状态变更或新装更新，点击软重启即可生效（无需重跑提权）。",
+                     "Module changes or updates pending. Tap Soft Reboot to apply without re-rooting."));
+      msg.setTextColor(p.onPrimaryContainer);
+      msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+      row.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+      LinearLayout btn = M3Widgets.pillButton(this, p, "ic_restart",
+          tr("软重启", "Soft Reboot"), p.primary, p.onPrimary, 0, 0f, false);
+      btn.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) { confirmSoftReboot(); }
+      });
+      LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      blp.leftMargin = M3Widgets.dp(this, 8);
+      row.addView(btn, blp);
+      banner.addView(row);
+      LinearLayout.LayoutParams banLp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      banLp.bottomMargin = M3Widgets.dp(this, 14);
+      modulesBody.addView(banner, banLp);
+    }
+
+    // Section 1: Installed KernelSU Modules
+    LinearLayout modHead = new LinearLayout(this);
+    modHead.setOrientation(LinearLayout.HORIZONTAL);
+    modHead.setGravity(Gravity.CENTER_VERTICAL);
+    TextView sec1 = M3Widgets.sectionTitle(this, p,
+        tr("KernelSU 模块管理 (/data/adb/modules)", "KernelSU Modules (/data/adb/modules)"));
+    modHead.addView(sec1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    if (rooted) {
+      TextView cntPill = M3Widgets.badgePill(this,
+          modulesList.size() + tr(" 个", ""), p.secondaryContainer, p.onSecondaryContainer);
+      modHead.addView(cntPill);
+    }
+    LinearLayout.LayoutParams mhLp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    mhLp.leftMargin = M3Widgets.dp(this, 4);
+    mhLp.bottomMargin = M3Widgets.dp(this, 8);
+    modulesBody.addView(modHead, mhLp);
+
+    if (!rooted) {
+      LinearLayout empty = M3Widgets.filledCard(this, p.surfaceContainerLow, 24f, 18, 20);
+      empty.setGravity(Gravity.CENTER_HORIZONTAL);
+      ImageView iv = M3Widgets.iconView(this, "ic_nav_modules_outlined", 34, p.onSurfaceVariant);
+      empty.addView(iv);
+      TextView et = new TextView(this);
+      et.setText(tr("激活临时 Root 后可管理模块", "Activate Root to Manage Modules"));
+      et.setTextColor(p.onSurface);
+      et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+      et.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+      et.setGravity(Gravity.CENTER);
+      LinearLayout.LayoutParams etlp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      etlp.topMargin = M3Widgets.dp(this, 10);
+      empty.addView(et, etlp);
+
+      TextView es = new TextView(this);
+      es.setText(tr("未获取权限时无法访问 /data/adb/modules。返回主页激活 KernelSU 模式后，可在此实时开关 Zygisk Next、LSPosed、Device Faker 等模块。",
+                    "Root access is required to read /data/adb/modules. Activate KernelSU mode on Home to toggle Zygisk Next, LSPosed, Device Faker, and other modules."));
+      es.setTextColor(p.onSurfaceVariant);
+      es.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+      es.setGravity(Gravity.CENTER);
+      es.setLineSpacing(M3Widgets.dp(this, 2.5f), 1.0f);
+      LinearLayout.LayoutParams eslp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      eslp.topMargin = M3Widgets.dp(this, 6);
+      empty.addView(es, eslp);
+
+      LinearLayout goBtn = M3Widgets.tonalButton(this, p, "ic_bolt", tr("前往主页激活", "Go to Home"));
+      goBtn.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) { showPage(PAGE_HOME, true); }
+      });
+      LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      glp.topMargin = M3Widgets.dp(this, 14);
+      empty.addView(goBtn, glp);
+      modulesBody.addView(empty);
+    } else if (modulesList.isEmpty()) {
+      LinearLayout empty = M3Widgets.filledCard(this, p.surfaceContainerLow, 20f, 16, 16);
+      TextView et = new TextView(this);
+      et.setText(tr("当前未安装 KernelSU 模块（/data/adb/modules 为空）。可通过 KernelSU 管理器刷入模块 ZIP 包。",
+                    "No KernelSU modules installed (/data/adb/modules is empty). Flash module ZIPs via KernelSU Manager."));
+      et.setTextColor(p.onSurfaceVariant);
+      et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+      empty.addView(et);
+      modulesBody.addView(empty);
+    } else {
+      for (int i = 0; i < modulesList.size(); i++) {
+        LinearLayout mCard = buildModuleCard(p, modulesList.get(i));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (i > 0) lp.topMargin = M3Widgets.dp(this, 10);
+        modulesBody.addView(mCard, lp);
+      }
+    }
+
+    // Section 2: Root Toolbox
+    TextView sec2 = M3Widgets.sectionTitle(this, p, tr("实用工具箱", "Root Toolbox"));
+    LinearLayout.LayoutParams s2lp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    s2lp.topMargin = M3Widgets.dp(this, 22);
+    s2lp.leftMargin = M3Widgets.dp(this, 4);
+    s2lp.bottomMargin = M3Widgets.dp(this, 8);
+    modulesBody.addView(sec2, s2lp);
+
+    LinearLayout toolCard = M3Widgets.filledCard(this, p.surfaceContainerLow, 24f, 14, 6);
+
+    addToolRow(toolCard, p, "ic_open_external",
+        tr("打开 KernelSU 管理器", "Open KernelSU Manager"),
+        envSnap.ksuManagerInstalled
+            ? (tr("已安装 ", "Installed ") + envSnap.ksuManagerVersion)
+            : tr("未安装（激活 KernelSU 时自动安装）", "Not installed (auto-installed on activation)"),
+        true, false, new Runnable() {
+          public void run() { openManager(); }
+        });
+
+    addToolRow(toolCard, p, "ic_build",
+        tr("安装 / 修复兼容版管理器", "Install / Repair Bundled Manager"),
+        tr("静默安装内置 v3.1.0 (32302) 补丁版，解决误升级导致无模块页问题",
+           "Silently installs bundled v3.1.0 (32302) build matching UAPI v6"),
+        rooted, true, new Runnable() {
+          public void run() { confirmReinstallManager(); }
+        });
+
+    addToolRow(toolCard, p, "ic_refresh",
+        tr("重新运行模块激活脚本", "Re-run Module Activation Script"),
+        tr("安全执行 ksud post-fs-data / services（不重启系统界面）",
+           "Runs ksud post-fs-data / services safely without restarting UI"),
+        rooted, true, new Runnable() {
+          public void run() { runModuleActivationScript(); }
+        });
+
+    String rtLabel = envSnap.systemRuntime.length() > 0 ? envSnap.systemRuntime : tr("未知", "Unknown");
+    String mpVal = envSnap.mapleProp.length() == 0 ? "0" : envSnap.mapleProp;
+    String mapleSub = tr("当前运行：", "Runtime: ") + rtLabel + " · persist.mygote.ss.disable=" + mpVal
+        + ("1".equals(envSnap.mapleProp) ? tr("（已启用 ART）", " (ART enabled)") : tr("（点击写入 ART 配置）", " (Tap to force ART)"));
+    addToolRow(toolCard, p, "ic_kernel",
+        tr("华为 ART / Maple 运行时适配", "Huawei ART / Maple Runtime"),
+        mapleSub, rooted, true, new Runnable() {
+          public void run() { toggleMapleArtProp(); }
+        });
+
+    addToolRow(toolCard, p, "ic_shield_check",
+        tr("SELinux 运行模式切换", "Toggle SELinux Mode"),
+        tr("当前状态：", "Current: ") + envSnap.selinux + tr("（点击切换 Permissive / Enforcing）", " (Tap to toggle Permissive / Enforcing)"),
+        rooted, true, new Runnable() {
+          public void run() { toggleSelinuxMode(); }
+        });
+
+    modulesBody.addView(toolCard);
+    if (animateModulesEntrance) {
+      animateModulesEntrance = false;
+      M3Widgets.animateStaggeredEntrance(modulesBody);
+    }
+  }
+
+  LinearLayout buildModuleCard(M3Palette p, final SystemInspector.ModuleInfo mod) {
+    LinearLayout card = M3Widgets.filledCard(this, p.surfaceContainerLow, 20f, 14, 13);
+
+    LinearLayout top = new LinearLayout(this);
+    top.setOrientation(LinearLayout.HORIZONTAL);
+    top.setGravity(Gravity.CENTER_VERTICAL);
+
+    LinearLayout infoCol = new LinearLayout(this);
+    infoCol.setOrientation(LinearLayout.VERTICAL);
+
+    TextView tvName = new TextView(this);
+    tvName.setText(mod.name);
+    tvName.setTextColor(p.onSurface);
+    tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+    tvName.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    tvName.setSingleLine(true);
+    tvName.setEllipsize(TextUtils.TruncateAt.END);
+    infoCol.addView(tvName);
+
+    String meta = (mod.version.length() > 0 ? mod.version : "v?")
+        + (mod.author.length() > 0 ? (" · " + mod.author) : "");
+    TextView tvMeta = new TextView(this);
+    tvMeta.setText(meta);
+    tvMeta.setTextColor(p.onSurfaceVariant);
+    tvMeta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+    tvMeta.setSingleLine(true);
+    tvMeta.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    mlp.topMargin = M3Widgets.dp(this, 2);
+    infoCol.addView(tvMeta, mlp);
+
+    top.addView(infoCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    if (!mod.newInstall && !mod.remove) {
+      final M3Widgets.M3Switch sw = new M3Widgets.M3Switch(this, p, !mod.disabled);
+      LinearLayout.LayoutParams swlp = new LinearLayout.LayoutParams(
+          M3Widgets.dp(this, 52), M3Widgets.dp(this, 32));
+      swlp.leftMargin = M3Widgets.dp(this, 10);
+      sw.setOnCheckedChangeListener(new M3Widgets.M3Switch.OnCheckedChangeListener() {
+        public void onCheckedChanged(final M3Widgets.M3Switch s, final boolean isChecked) {
+          s.setEnabled(false);
+          new Thread(new Runnable() { public void run() {
+            final boolean ok = SystemInspector.setModuleEnabled(mod.id, isChecked);
+            ui.post(new Runnable() { public void run() {
+              s.setEnabled(true);
+              if (ok) {
+                mod.disabled = !isChecked;
+                pendingSoftReboot = true;
+                Toast.makeText(MainActivity.this,
+                    mod.name + (isChecked
+                        ? tr(" 已启用（软重启生效）", " enabled (soft reboot to apply)")
+                        : tr(" 已禁用（软重启生效）", " disabled (soft reboot to apply)")),
+                    Toast.LENGTH_SHORT).show();
+                renderModulesPage();
+                updateNavBadges();
+              } else {
+                s.setChecked(!isChecked, true);
+                Toast.makeText(MainActivity.this, tr("切换模块状态失败", "Failed to toggle module"), Toast.LENGTH_SHORT).show();
+              }
+            }});
+          }}).start();
+        }
+      });
+      top.addView(sw.root, swlp);
+    }
+    card.addView(top);
+
+    if (mod.description.length() > 0) {
+      TextView tvDesc = new TextView(this);
+      tvDesc.setText(mod.description);
+      tvDesc.setTextColor(p.onSurfaceVariant);
+      tvDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+      tvDesc.setMaxLines(2);
+      tvDesc.setEllipsize(TextUtils.TruncateAt.END);
+      tvDesc.setLineSpacing(M3Widgets.dp(this, 2f), 1.0f);
+      LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      dlp.topMargin = M3Widgets.dp(this, 7);
+      card.addView(tvDesc, dlp);
+    }
+
+    LinearLayout tags = new LinearLayout(this);
+    tags.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    tlp.topMargin = M3Widgets.dp(this, 8);
+    if (mod.newInstall || mod.hasUpdate) {
+      tags.addView(M3Widgets.badgePill(this, tr("待软重启生效", "Reboot Required"), p.primaryContainer, p.onPrimaryContainer));
+    } else if (mod.remove) {
+      tags.addView(M3Widgets.badgePill(this, tr("待移除", "Pending Removal"), p.errorContainer, p.onErrorContainer));
+    } else if (mod.disabled) {
+      tags.addView(M3Widgets.badgePill(this, tr("已禁用", "Disabled"), p.surfaceContainerHighest, p.onSurfaceVariant));
+    } else {
+      tags.addView(M3Widgets.badgePill(this, tr("已启用", "Enabled"), p.successContainer, p.onSuccessContainer));
+    }
+    if (mod.hasWebUi) {
+      TextView web = M3Widgets.badgePill(this, "WebUI", p.tertiaryContainer, p.onTertiaryContainer);
+      LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      wlp.leftMargin = M3Widgets.dp(this, 6);
+      tags.addView(web, wlp);
+    }
+    card.addView(tags, tlp);
+    return card;
+  }
+
+  void addToolRow(
+      LinearLayout parent, M3Palette p, String iconName, String title, String subtitle,
+      boolean enabled, boolean addDivider, final Runnable onClick) {
+    if (addDivider) {
+      View div = new View(this);
+      div.setBackgroundColor(p.outlineVariant);
+      LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, M3Widgets.dp(this, 0.5f)));
+      dlp.leftMargin = M3Widgets.dp(this, 44);
+      parent.addView(div, dlp);
+    }
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setClickable(enabled);
+    row.setFocusable(enabled);
+    row.setAlpha(enabled ? 1f : 0.45f);
+    row.setPadding(M3Widgets.dp(this, 6), M3Widgets.dp(this, 12), M3Widgets.dp(this, 6), M3Widgets.dp(this, 12));
+    row.setBackground(M3Widgets.ripple(M3Widgets.roundRect(this, Color.TRANSPARENT, 14f, 0, 0f), p.rippleOnSurface));
+
+    FrameLayout icBox = new FrameLayout(this);
+    icBox.setBackground(M3Widgets.roundRect(this, p.secondaryContainer, 12f, 0, 0f));
+    ImageView iv = M3Widgets.iconView(this, iconName, 18, p.onSecondaryContainer);
+    icBox.addView(iv, new FrameLayout.LayoutParams(M3Widgets.dp(this, 18), M3Widgets.dp(this, 18), Gravity.CENTER));
+    row.addView(icBox, new LinearLayout.LayoutParams(M3Widgets.dp(this, 36), M3Widgets.dp(this, 36)));
+
+    LinearLayout col = new LinearLayout(this);
+    col.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    clp.leftMargin = M3Widgets.dp(this, 12);
+    row.addView(col, clp);
+
+    TextView t1 = new TextView(this);
+    t1.setText(title);
+    t1.setTextColor(p.onSurface);
+    t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+    t1.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    col.addView(t1);
+
+    TextView t2 = new TextView(this);
+    t2.setText(enabled ? subtitle : (subtitle + tr(" · 需先激活 Root", " · Requires Root")));
+    t2.setTextColor(p.onSurfaceVariant);
+    t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+    LinearLayout.LayoutParams t2lp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    t2lp.topMargin = M3Widgets.dp(this, 2);
+    col.addView(t2, t2lp);
+
+    if (enabled && onClick != null) {
+      row.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) { onClick.run(); }
+      });
+    }
+    parent.addView(row);
+  }
+
+  // =========================================================================
+  // PAGE 3: TERMINAL & DIAGNOSTIC LOGS
+  // =========================================================================
+  LinearLayout buildTerminalPage(final M3Palette p) {
+    LinearLayout page = new LinearLayout(this);
+    page.setOrientation(LinearLayout.VERTICAL);
+    page.setPadding(M3Widgets.dp(this, 16), M3Widgets.dp(this, 4), M3Widgets.dp(this, 16), M3Widgets.dp(this, 12));
+
+    // Action bar
+    LinearLayout header = new LinearLayout(this);
+    header.setOrientation(LinearLayout.HORIZONTAL);
+    header.setGravity(Gravity.CENTER_VERTICAL);
+
+    TextView title = new TextView(this);
+    title.setText(tr("终端与日志", "Terminal & Logs"));
+    title.setTextColor(p.onSurface);
+    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+    title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    FrameLayout copyBtn = M3Widgets.iconButton(this, p, "ic_copy", tr("复制日志", "Copy logs"), p.onSurfaceVariant);
+    copyBtn.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) { copyText("KirinSU Logs", logBuffer); }
+    });
+    header.addView(copyBtn);
+
+    FrameLayout clearBtn = M3Widgets.iconButton(this, p, "ic_delete", tr("清空日志", "Clear logs"), p.onSurfaceVariant);
+    clearBtn.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) { setLog(""); }
+    });
+    header.addView(clearBtn);
+
+    btnExport = M3Widgets.pillButton(this, p, "ic_download",
+        exporting ? tr("采集中…", "Collecting…") : tr("导出", "Export"),
+        p.primary, p.onPrimary, 0, 0f, false);
+    btnExportLabel = (TextView) btnExport.getChildAt(btnExport.getChildCount() - 1);
+    btnExport.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) { startExportLog(); }
+    });
+    LinearLayout.LayoutParams exlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    exlp.leftMargin = M3Widgets.dp(this, 4);
+    header.addView(btnExport, exlp);
+    page.addView(header);
+
+    // Quick Command Chips
+    HorizontalScrollView chipScroll = new HorizontalScrollView(this);
+    chipScroll.setHorizontalScrollBarEnabled(false);
+    quickCmdRow = new LinearLayout(this);
+    quickCmdRow.setOrientation(LinearLayout.HORIZONTAL);
+    quickCmdRow.setGravity(Gravity.CENTER_VERTICAL);
+    String[] labels = quickCmdLabels();
+    for (int i = 0; i < QUICK_CMDS.length; i++) {
+      final String cmd = QUICK_CMDS[i];
+      LinearLayout chip = M3Widgets.assistChip(this, p, null, labels[i]);
+      chip.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) {
+          if (envSnap.rooted) {
+            if (!commandBusy) runCommand(cmd);
+          } else {
+            cmdInput.setText(cmd);
+            Toast.makeText(MainActivity.this,
+                tr("请先在主页激活 Root 后再执行命令", "Activate Root on Home first"),
+                Toast.LENGTH_SHORT).show();
+          }
+        }
+      });
+      LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      if (i > 0) clp.leftMargin = M3Widgets.dp(this, 6);
+      quickCmdRow.addView(chip, clp);
+    }
+    chipScroll.addView(quickCmdRow);
+    LinearLayout.LayoutParams cslp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    cslp.topMargin = M3Widgets.dp(this, 8);
+    cslp.bottomMargin = M3Widgets.dp(this, 10);
+    page.addView(chipScroll, cslp);
+
+    // Terminal output surface
+    logScroll = new ScrollView(this);
+    logScroll.setBackground(M3Widgets.roundRect(this, p.surfaceContainerLowest, 20f, p.outlineVariant, 1f));
+    logScroll.setPadding(M3Widgets.dp(this, 13), M3Widgets.dp(this, 11), M3Widgets.dp(this, 13), M3Widgets.dp(this, 11));
+    logScroll.setVerticalScrollBarEnabled(true);
+
+    logView = new TextView(this);
+    logView.setTextColor(p.onSurface);
+    logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+    logView.setTypeface(Typeface.MONOSPACE);
+    logView.setTextIsSelectable(true);
+    logView.setLineSpacing(M3Widgets.dp(this, 2f), 1.08f);
+    logView.setText(logBuffer);
+    logScroll.addView(logView);
+    page.addView(logScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+    // Bottom command bar
+    LinearLayout cmdBar = new LinearLayout(this);
+    cmdBar.setOrientation(LinearLayout.HORIZONTAL);
+    cmdBar.setGravity(Gravity.CENTER_VERTICAL);
+    cmdBar.setPadding(M3Widgets.dp(this, 10), M3Widgets.dp(this, 6), M3Widgets.dp(this, 6), M3Widgets.dp(this, 6));
+    cmdBar.setBackground(M3Widgets.roundRect(this, p.surfaceContainerHigh, 24f, 0, 0f));
+
+    TextView prompt = new TextView(this);
+    prompt.setText("#");
+    prompt.setTextColor(p.primary);
+    prompt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+    prompt.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+    prompt.setPadding(M3Widgets.dp(this, 4), 0, M3Widgets.dp(this, 6), 0);
+    cmdBar.addView(prompt);
+
+    cmdInput = new EditText(this);
+    cmdInput.setText(inputDraft);
+    cmdInput.setTextColor(p.onSurface);
+    cmdInput.setHintTextColor(p.onSurfaceVariant);
+    cmdInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+    cmdInput.setSingleLine(true);
+    cmdInput.setBackground(null);
+    cmdInput.setImeOptions(EditorInfo.IME_ACTION_GO);
+    cmdInput.setPadding(M3Widgets.dp(this, 4), M3Widgets.dp(this, 8), M3Widgets.dp(this, 4), M3Widgets.dp(this, 8));
+    cmdInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+      public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+        if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE
+            || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
+          if (!commandBusy && envSnap.rooted) runCommand(cmdInput.getText().toString());
+          return true;
+        }
+        return false;
+      }
+    });
+    cmdBar.addView(cmdInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    FrameLayout histBtn = M3Widgets.iconButton(this, p, "ic_history", tr("上一条历史命令", "Previous command"), p.onSurfaceVariant);
+    histBtn.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) {
+        if (cmdHistory.isEmpty()) {
+          Toast.makeText(MainActivity.this, tr("暂无历史命令", "No command history"), Toast.LENGTH_SHORT).show();
+          return;
+        }
+        if (cmdHistoryIdx < 0) cmdHistoryIdx = cmdHistory.size() - 1;
+        else cmdHistoryIdx = (cmdHistoryIdx - 1 + cmdHistory.size()) % cmdHistory.size();
+        cmdInput.setText(cmdHistory.get(cmdHistoryIdx));
+        cmdInput.setSelection(cmdInput.getText().length());
+      }
+    });
+    cmdBar.addView(histBtn);
+
+    btnRunCmd = M3Widgets.pillButton(this, p, "ic_send", tr("执行", "Run"), p.primary, p.onPrimary, 0, 0f, false);
+    btnRunCmd.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) {
+        if (!envSnap.rooted) {
+          Toast.makeText(MainActivity.this, tr("请先激活 Root", "Activate Root first"), Toast.LENGTH_SHORT).show();
+          return;
+        }
+        if (!commandBusy) runCommand(cmdInput.getText().toString());
+      }
+    });
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    rlp.leftMargin = M3Widgets.dp(this, 4);
+    cmdBar.addView(btnRunCmd, rlp);
+
+    LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    cblp.topMargin = M3Widgets.dp(this, 10);
+    page.addView(cmdBar, cblp);
+    return page;
+  }
+
+  void refreshTerminalControls() {
+    if (cmdInput == null || btnRunCmd == null) return;
+    boolean rooted = envSnap.rooted;
+    cmdInput.setEnabled(rooted);
+    cmdInput.setHint(rooted ? tr("输入 root 命令，如 id", "Run root command, e.g. id")
+                            : tr("激活 Root 后可执行终端命令", "Activate Root to run commands"));
+    btnRunCmd.setEnabled(rooted);
+    btnRunCmd.setAlpha(rooted ? 1f : 0.45f);
+  }
+
+  // =========================================================================
+  // PAGE 4: DEVICE TELEMETRY & MATERIAL YOU SETTINGS
+  // =========================================================================
+  void renderDevicePage() {
+    if (deviceBody == null) return;
+    deviceBody.removeAllViews();
+    final M3Palette p = palette;
+
+    // Section 1: Material You Appearance
+    TextView sec1 = M3Widgets.sectionTitle(this, p, tr("Material You 外观与偏好", "Material You Appearance"));
+    LinearLayout.LayoutParams s1lp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    s1lp.leftMargin = M3Widgets.dp(this, 4);
+    s1lp.bottomMargin = M3Widgets.dp(this, 8);
+    deviceBody.addView(sec1, s1lp);
+
+    LinearLayout prefCard = M3Widgets.filledCard(this, p.surfaceContainerLow, 24f, 16, 16);
+
+    TextView tmLbl = new TextView(this);
+    tmLbl.setText(tr("深浅色模式", "Theme Mode"));
+    tmLbl.setTextColor(p.onSurface);
+    tmLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+    tmLbl.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    prefCard.addView(tmLbl);
+
+    int tmIdx = M3Palette.THEME_LIGHT.equals(themeMode) ? 1 : (M3Palette.THEME_DARK.equals(themeMode) ? 2 : 0);
+    String[] tmLabels = en ? new String[] { "System", "Light", "Dark" } : new String[] { "跟随系统", "浅色", "深色" };
+    LinearLayout seg = M3Widgets.segmentedSelector(
+        this, p, tmLabels, tmIdx,
+        new M3Widgets.OnSegmentSelected() {
+          public void onSelect(int idx) {
+            String next = idx == 1 ? M3Palette.THEME_LIGHT : (idx == 2 ? M3Palette.THEME_DARK : M3Palette.THEME_SYSTEM);
+            if (!next.equals(themeMode)) {
+              themeMode = next;
+              getSharedPreferences("noh", MODE_PRIVATE).edit().putString("theme_mode", themeMode).apply();
+              rebuildUi(true);
+            }
+          }
+        });
+    LinearLayout.LayoutParams seglp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, M3Widgets.dp(this, 40));
+    seglp.topMargin = M3Widgets.dp(this, 10);
+    prefCard.addView(seg, seglp);
+
+    TextView sdLbl = new TextView(this);
+    sdLbl.setText(tr("主题色板（当前：" + p.seedName + "）", "Color Palette (" + p.seedName + ")"));
+    sdLbl.setTextColor(p.onSurface);
+    sdLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+    sdLbl.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    LinearLayout.LayoutParams sdlblp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    sdlblp.topMargin = M3Widgets.dp(this, 16);
+    prefCard.addView(sdLbl, sdlblp);
+
+    LinearLayout swatchRow = new LinearLayout(this);
+    swatchRow.setOrientation(LinearLayout.HORIZONTAL);
+    swatchRow.setGravity(Gravity.CENTER_VERTICAL);
+    String[] seeds = new String[] {
+        M3Palette.SEED_INDIGO, M3Palette.SEED_EMERALD, M3Palette.SEED_VIOLET, M3Palette.SEED_CORAL
+    };
+    for (int i = 0; i < seeds.length; i++) {
+      final String sk = seeds[i];
+      boolean cur = sk.equals(seedKey);
+      LinearLayout swCol = new LinearLayout(this);
+      swCol.setOrientation(LinearLayout.VERTICAL);
+      swCol.setGravity(Gravity.CENTER_HORIZONTAL);
+      swCol.setClickable(true);
+      swCol.setFocusable(true);
+      swCol.setPadding(M3Widgets.dp(this, 4), M3Widgets.dp(this, 6), M3Widgets.dp(this, 4), M3Widgets.dp(this, 4));
+      swCol.setBackground(M3Widgets.ripple(M3Widgets.roundRect(this, Color.TRANSPARENT, 14f, 0, 0f), p.rippleOnSurface));
+
+      FrameLayout circle = new FrameLayout(this);
+      circle.setBackground(M3Widgets.oval(this, M3Palette.seedPreviewColor(sk),
+          cur ? p.onSurface : Color.TRANSPARENT, cur ? 2.5f : 0f));
+      if (cur) {
+        ImageView ck = M3Widgets.iconView(this, "ic_check", 18, Color.WHITE);
+        circle.addView(ck, new FrameLayout.LayoutParams(M3Widgets.dp(this, 18), M3Widgets.dp(this, 18), Gravity.CENTER));
+      }
+      swCol.addView(circle, new LinearLayout.LayoutParams(M3Widgets.dp(this, 36), M3Widgets.dp(this, 36)));
+
+      TextView sn = new TextView(this);
+      sn.setText(M3Palette.seedDisplayName(sk, en));
+      sn.setTextColor(cur ? p.primary : p.onSurfaceVariant);
+      sn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+      sn.setTypeface(Typeface.create("sans-serif-medium", cur ? Typeface.BOLD : Typeface.NORMAL));
+      LinearLayout.LayoutParams snlp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      snlp.topMargin = M3Widgets.dp(this, 5);
+      swCol.addView(sn, snlp);
+
+      swCol.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) {
+          if (!sk.equals(seedKey)) {
+            seedKey = sk;
+            getSharedPreferences("noh", MODE_PRIVATE).edit().putString("seed_theme", seedKey).apply();
+            rebuildUi(true);
+          }
+        }
+      });
+      swatchRow.addView(swCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    }
+    LinearLayout.LayoutParams swrlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    swrlp.topMargin = M3Widgets.dp(this, 8);
+    prefCard.addView(swatchRow, swrlp);
+
+    // Keep screen on switch
+    View div = new View(this);
+    div.setBackgroundColor(p.outlineVariant);
+    LinearLayout.LayoutParams divlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, M3Widgets.dp(this, 0.5f)));
+    divlp.topMargin = M3Widgets.dp(this, 12);
+    divlp.bottomMargin = M3Widgets.dp(this, 12);
+    prefCard.addView(div, divlp);
+
+    LinearLayout keepRow = new LinearLayout(this);
+    keepRow.setOrientation(LinearLayout.HORIZONTAL);
+    keepRow.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout keepCol = new LinearLayout(this);
+    keepCol.setOrientation(LinearLayout.VERTICAL);
+    TextView kt1 = new TextView(this);
+    kt1.setText(tr("保持屏幕常亮", "Keep Screen On"));
+    kt1.setTextColor(p.onSurface);
+    kt1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+    kt1.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    keepCol.addView(kt1);
+    TextView kt2 = new TextView(this);
+    kt2.setText(tr("提权或查看日志期间防止自动息屏", "Prevent sleep while activating root or viewing logs"));
+    kt2.setTextColor(p.onSurfaceVariant);
+    kt2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+    keepCol.addView(kt2);
+    keepRow.addView(keepCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    M3Widgets.M3Switch keepSw = new M3Widgets.M3Switch(this, p, keepScreenOn);
+    keepSw.setOnCheckedChangeListener(new M3Widgets.M3Switch.OnCheckedChangeListener() {
+      public void onCheckedChanged(M3Widgets.M3Switch sw, boolean isChecked) {
+        keepScreenOn = isChecked;
+        getSharedPreferences("noh", MODE_PRIVATE).edit().putBoolean("keep_screen_on", keepScreenOn).apply();
+        applyScreenOnFlag();
+      }
+    });
+    keepRow.addView(keepSw.root);
+    prefCard.addView(keepRow);
+    deviceBody.addView(prefCard);
+
+    // Section 2: Hardware & Kernel Telemetry
+    LinearLayout hwHead = new LinearLayout(this);
+    hwHead.setOrientation(LinearLayout.HORIZONTAL);
+    hwHead.setGravity(Gravity.CENTER_VERTICAL);
+    TextView sec2 = M3Widgets.sectionTitle(this, p, tr("设备与内核指纹", "Device & Kernel Fingerprint"));
+    hwHead.addView(sec2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    LinearLayout copyInfoBtn = M3Widgets.assistChip(this, p, "ic_copy", tr("复制摘要", "Copy"));
+    copyInfoBtn.setOnClickListener(new View.OnClickListener() {
+      public void onClick(View v) { copyText("Device Info", buildDeviceSummaryText()); }
+    });
+    hwHead.addView(copyInfoBtn);
+    LinearLayout.LayoutParams hhlp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    hhlp.topMargin = M3Widgets.dp(this, 20);
+    hhlp.leftMargin = M3Widgets.dp(this, 4);
+    hhlp.bottomMargin = M3Widgets.dp(this, 8);
+    deviceBody.addView(hwHead, hhlp);
+
+    LinearLayout hwCard = M3Widgets.filledCard(this, p.surfaceContainerLow, 24f, 16, 16);
+
+    if (envSnap.memTotalKb > 0) {
+      long used = Math.max(0L, envSnap.memTotalKb - envSnap.memAvailKb);
+      float frac = (float) used / (float) envSnap.memTotalKb;
+      addProgressMetric(hwCard, p, tr("运行内存 (RAM)", "Memory (RAM)"),
+          SystemInspector.formatGb(used) + " / " + SystemInspector.formatGb(envSnap.memTotalKb)
+              + " (" + (int) (frac * 100) + "%)", frac);
+    }
+    if (envSnap.batteryPct >= 0) {
+      String bLabel = envSnap.batteryPct + "% · "
+          + (envSnap.batteryCharging ? tr("充电中", "Charging") : tr("放电中", "Discharging"))
+          + String.format(Locale.US, " · %.1f℃", envSnap.batteryTempC);
+      addProgressMetric(hwCard, p, tr("电池状态", "Battery"), bLabel, envSnap.batteryPct / 100f);
+    }
+
+    String modelLine = Build.MODEL + " (" + Build.DEVICE + ") · " + Build.MANUFACTURER;
+    String disp = Build.DISPLAY == null ? tr("未知", "Unknown") : Build.DISPLAY;
+    if (Build.MODEL != null && disp.startsWith(Build.MODEL + " ")) disp = disp.substring(Build.MODEL.length() + 1);
+    String patch = Build.VERSION.SECURITY_PATCH == null ? tr("未知", "Unknown") : Build.VERSION.SECURITY_PATCH;
+    String wvVal = envSnap.webviewVersion.length() > 0 ? envSnap.webviewVersion : tr("未知", "Unknown");
+
+    addKvRow(hwCard, p, tr("设备机型", "Model"), modelLine);
+    addKvRow(hwCard, p, tr("处理器", "SoC / ABI"),
+        "Kirin 9000 · " + Runtime.getRuntime().availableProcessors() + tr(" 核 · ", " cores · ") + SystemInspector.abiText());
+    addKvRow(hwCard, p, tr("系统版本", "OS"),
+        SystemInspector.emuiShort() + " · Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")");
+    addKvRow(hwCard, p, tr("固件构建", "Build"), disp + tr(" · 补丁 ", " · Patch ") + patch);
+    addKvRow(hwCard, p, tr("内核版本", "Kernel"), SystemInspector.kernelFullText());
+    addKvRow(hwCard, p, "WebView", "com.huawei.webview " + wvVal);
+    addKvRow(hwCard, p, tr("屏幕参数", "Display"), SystemInspector.screenInfo(this, en));
+    addKvRow(hwCard, p, tr("开机时长", "Uptime"), SystemInspector.formatUptime(envSnap.uptimeSeconds, en));
+    deviceBody.addView(hwCard);
+    if (animateDeviceEntrance) {
+      animateDeviceEntrance = false;
+      M3Widgets.animateStaggeredEntrance(deviceBody);
+    }
+  }
+
+  void addProgressMetric(LinearLayout parent, M3Palette p, String label, String valText, float frac) {
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    TextView l = new TextView(this);
+    l.setText(label);
+    l.setTextColor(p.onSurfaceVariant);
+    l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+    head.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    TextView v = new TextView(this);
+    v.setText(valText);
+    v.setTextColor(p.onSurface);
+    v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+    v.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    head.addView(v);
+    parent.addView(head);
+
+    M3Widgets.M3ProgressBar bar = new M3Widgets.M3ProgressBar(this, p, 6);
+    bar.setProgress(frac, true);
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, M3Widgets.dp(this, 6));
+    blp.topMargin = M3Widgets.dp(this, 5);
+    blp.bottomMargin = M3Widgets.dp(this, 12);
+    parent.addView(bar.root, blp);
+  }
+
+  void addKvRow(LinearLayout parent, M3Palette p, String key, String value) {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(0, M3Widgets.dp(this, 4.5f), 0, M3Widgets.dp(this, 4.5f));
+    TextView k = new TextView(this);
+    k.setText(key);
+    k.setTextColor(p.onSurfaceVariant);
+    k.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+    row.addView(k, new LinearLayout.LayoutParams(M3Widgets.dp(this, 68), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+    TextView v = new TextView(this);
+    v.setText(value == null ? tr("未知", "Unknown") : value);
+    v.setTextColor(p.onSurface);
+    v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+    v.setTextIsSelectable(true);
+    row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    parent.addView(row);
+  }
+
+  String buildDeviceSummaryText() {
+    return "KirinSU " + SystemInspector.appVersionLabel(this) + "\n"
+        + "Device: " + Build.MANUFACTURER + " " + Build.MODEL + " (" + Build.DEVICE + ")\n"
+        + "OS: " + SystemInspector.emuiShort() + " / Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")\n"
+        + "Build: " + Build.DISPLAY + " (Patch " + Build.VERSION.SECURITY_PATCH + ")\n"
+        + "Kernel: " + SystemInspector.kernelFullText() + "\n"
+        + "WebView: " + envSnap.webviewVersion + "\n"
+        + "Root: " + (envSnap.rooted ? ("Active (" + modeLabel(envSnap.activeMode) + ")") : "Inactive") + "\n";
+  }
+
+  // =========================================================================
+  // DIALOGS & ACTIONS
+  // =========================================================================
+  void showLanguageDialog() {
+    String cur = I18n.getLangPref(this);
+    List<M3Widgets.ActionOption> opts = new ArrayList<M3Widgets.ActionOption>();
+    opts.add(new M3Widgets.ActionOption("ic_language", "跟随系统 · System",
+        I18n.LANG_SYSTEM.equals(cur) ? tr("当前已选", "Selected") : tr("跟随设备系统语言", "Follow device language"),
+        false, new Runnable() {
+          public void run() { applyLanguage(I18n.LANG_SYSTEM); }
+        }));
+    opts.add(new M3Widgets.ActionOption("ic_language", "简体中文",
+        I18n.LANG_ZH.equals(cur) ? tr("当前已选", "Selected") : "Simplified Chinese",
+        false, new Runnable() {
+          public void run() { applyLanguage(I18n.LANG_ZH); }
+        }));
+    opts.add(new M3Widgets.ActionOption("ic_language", "English",
+        I18n.LANG_EN.equals(cur) ? tr("当前已选", "Selected") : "Switch interface to English",
+        false, new Runnable() {
+          public void run() { applyLanguage(I18n.LANG_EN); }
+        }));
+    M3Widgets.showActionDialog(this, palette, "ic_language",
+        tr("语言 / Language", "Language / 语言"),
+        tr("选择客户端显示语言", "Select app display language"), opts);
+  }
+
+  void applyLanguage(String langPref) {
+    I18n.setLangPref(this, langPref);
+    rebuildUi(true);
+  }
+
+  void showAboutDialog() {
+    String msg = en
+        ? ("Version: KirinSU " + SystemInspector.appVersionLabel(this) + " (Material 3)\n"
+            + "Author: " + AUTHOR_NAME + "\n"
+            + "GitHub Source:\n" + GITHUB_REPO_URL + "\n\n"
+            + "Single-boot temporary root client for HUAWEI Mate 40 Pro (NOH-AN01 / EMUI 11.0.0.192 / Linux 4.14.116).\n"
+            + "• Exploit Chain: CVE-2026-43499 (GhostLock) + KernelSnitch\n"
+            + "• Kernel Module: kernelsu_noh.ko (UAPI 6 · v32302 · .allowlist persistence)\n"
+            + "• Safety Note: Reboot restores stock state without altering Verified Boot or system partitions.\n"
+            + "• License: MIT License (third-party components under GPL-3.0)")
+        : ("版本：KirinSU " + SystemInspector.appVersionLabel(this) + " (Material 3)\n"
+            + "作者：" + AUTHOR_NAME + "\n"
+            + "GitHub 开源仓库：\n" + GITHUB_REPO_URL + "\n\n"
+            + "面向华为 Mate 40 Pro (NOH-AN01 / EMUI 11.0.0.192 / Linux 4.14.116) 的单次启动临时 Root 管理端。\n"
+            + "• 利用链：CVE-2026-43499 (GhostLock) + KernelSnitch\n"
+            + "• 内核模块：kernelsu_noh.ko (UAPI 6 · v32302 · .allowlist 持久化)\n"
+            + "• 安全提示：重启后系统自动恢复原样，不修改 Verified Boot 或系统分区。\n"
+            + "• 开源协议：MIT License（第三方组件遵循 GPL-3.0）");
+    M3Widgets.showDialog(this, palette, "ic_info", palette.primary,
+        tr("关于 KirinSU", "About KirinSU"), msg,
+        tr("关闭", "Close"), null,
+        tr("访问 GitHub 源", "Open GitHub"), false, new Runnable() {
+          public void run() { openGithubRepo(); }
+        });
+  }
+
+  void openGithubRepo() {
+    try {
+      Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL));
+      it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(it);
+    } catch (Throwable t) {
+      copyText("GitHub URL", GITHUB_REPO_URL);
+      Toast.makeText(this, tr("未找到浏览器，已复制 GitHub 链接", "No browser found; GitHub link copied"), Toast.LENGTH_LONG).show();
+    }
+  }
+
+  void showTargetMismatchDialog(SystemInspector.TargetCheck tc, final boolean allowForceContinue) {
+    String detail = tc.formatDetailMessage(en);
+    if (allowForceContinue) {
+      M3Widgets.showDialog(this, palette, "ic_warning", palette.error,
+          tr("版本不匹配，仍要激活？", "Version Mismatch — Continue?"), detail,
+          tr("取消", "Cancel"), null,
+          tr("强制继续", "Force Continue"), true, new Runnable() {
+            public void run() { startSelectedMode(); }
+          });
+    } else {
+      M3Widgets.showDialog(this, palette, "ic_warning", palette.error,
+          tr("系统或内核版本不匹配", "System / Kernel Mismatch"), detail,
+          null, null,
+          tr("我已知晓", "Understood"), true, null);
+    }
+  }
+
+  void requestStartSelectedMode() {
+    if (busy || envSnap.rooted) return;
+    if (envSnap.targetCheck != null && !envSnap.targetCheck.allMatch) {
+      showTargetMismatchDialog(envSnap.targetCheck, true);
+      return;
+    }
+    startSelectedMode();
+  }
+
+  void selectMode(String mode) {
+    if (busy || envSnap.rooted) return;
+    if (mode.equals(selectedMode)) return;
+    if (SystemInspector.MODE_MAGISK.equals(mode)) {
+      M3Widgets.showDialog(this, palette, "ic_warning", palette.warning,
+          tr("建议使用 KernelSU 模式", "KernelSU Mode Recommended"), magiskWarnText(),
+          tr("改用 KernelSU", "Use KernelSU"), new Runnable() {
+            public void run() { applySelection(SystemInspector.MODE_KSU); }
+          },
+          tr("坚持使用 Magisk", "Keep Magisk"), false, new Runnable() {
+            public void run() { applySelection(SystemInspector.MODE_MAGISK); }
+          });
+      return;
+    }
+    applySelection(mode);
+  }
+
+  void applySelection(String mode) {
+    selectedMode = mode;
+    lastPoppedMode = SystemInspector.MODE_KSU.equals(mode)
+        ? tr("KernelSU 模式", "KernelSU Mode")
+        : tr("Magisk 兼容模式", "Magisk Compat Mode");
+    getSharedPreferences("noh", MODE_PRIVATE).edit().putString("mode", selectedMode).apply();
+    renderHomePage();
+  }
+
+  void showPowerMenuDialog() {
+    List<M3Widgets.ActionOption> opts = new ArrayList<M3Widgets.ActionOption>();
+    if (SystemInspector.MODE_KSU.equals(envSnap.activeMode)) {
+      opts.add(new M3Widgets.ActionOption("ic_restart",
+          tr("软重启系统界面 (推荐)", "Soft Reboot Userspace (Recommended)"),
+          tr("重载 KernelSU/Zygisk/LSPosed 模块，保留内核 Root 无需重新提权",
+             "Reloads KernelSU/Zygisk/LSPosed modules while preserving kernel root"),
+          false, new Runnable() {
+            public void run() { confirmSoftReboot(); }
+          }));
+    }
+    opts.add(new M3Widgets.ActionOption("ic_power",
+        tr("正常重启手机", "Reboot Device"),
+        tr("清除本次临时 Root，系统恢复至原始状态", "Clears temporary root and restores stock system state"),
+        false, new Runnable() {
+          public void run() {
+            confirmPowerCommand(
+                tr("正常重启手机？", "Reboot Device?"),
+                tr("重启后会清除本次临时 Root，约 40–60 秒恢复。", "Rebooting clears temporary root and takes ~40–60s."),
+                "reboot");
+          }
+        }));
+    opts.add(new M3Widgets.ActionOption("ic_build",
+        tr("重启至 Recovery", "Reboot to Recovery"),
+        tr("进入华为恢复模式（会清除本次临时 Root）", "Reboots into Recovery mode (clears temporary root)"),
+        true, new Runnable() {
+          public void run() {
+            confirmPowerCommand(
+                tr("重启至 Recovery？", "Reboot to Recovery?"),
+                tr("设备将重启进入 Recovery 恢复界面。", "The device will reboot into Recovery."),
+                "reboot recovery");
+          }
+        }));
+    opts.add(new M3Widgets.ActionOption("ic_kernel",
+        tr("重启至 Bootloader", "Reboot to Bootloader"),
+        tr("进入 Fastboot 模式（会清除本次临时 Root）", "Reboots into Fastboot/Bootloader (clears temporary root)"),
+        true, new Runnable() {
+          public void run() {
+            confirmPowerCommand(
+                tr("重启至 Bootloader？", "Reboot to Bootloader?"),
+                tr("设备将重启进入 Bootloader/Fastboot 界面。", "The device will reboot into Bootloader/Fastboot."),
+                "reboot bootloader");
+          }
+        }));
+    M3Widgets.showActionDialog(this, palette, "ic_power",
+        tr("电源与重启菜单", "Power & Reboot Menu"),
+        tr("选择要执行的重启方式", "Choose a power action"), opts);
+  }
+
+  void confirmPowerCommand(String title, String msg, final String cmd) {
+    M3Widgets.showDialog(this, palette, "ic_power", palette.error, title, msg,
+        tr("取消", "Cancel"), null, tr("确认重启", "Reboot"), true, new Runnable() {
+          public void run() {
+            new Thread(new Runnable() { public void run() {
+              try {
+                SystemInspector.rootCmd(cmd, 8000);
+              } catch (final Throwable t) {
+                ui.post(new Runnable() { public void run() {
+                  Toast.makeText(MainActivity.this, tr("重启指令失败: ", "Reboot failed: ") + t, Toast.LENGTH_SHORT).show();
+                }});
+              }
+            }}).start();
+            Toast.makeText(MainActivity.this, tr("已发送重启指令…", "Reboot command sent…"), Toast.LENGTH_LONG).show();
+          }
+        });
+  }
+
+  void confirmSoftReboot() {
+    M3Widgets.showDialog(this, palette, "ic_restart", palette.primary,
+        tr("软重启系统界面？", "Soft Reboot Userspace?"),
+        tr("仅重启安卓系统界面（zygote）并重新执行 /data/adb/modules 里的模块脚本：\n"
+            + "• 新安装、更新或刚开关的模块会立即生效\n"
+            + "• 内核模块 kernelsu_noh 与 Root 服务保留，无需重跑利用链\n"
+            + "• 期间本 App 会被系统短暂关闭，完成后重新打开即可",
+           "Restarts Android userspace (zygote) and re-runs /data/adb/modules scripts:\n"
+            + "• Newly installed, updated, or toggled modules take effect\n"
+            + "• kernelsu_noh LKM and root daemon stay alive\n"
+            + "• This app will close briefly; reopen it once the UI reloads"),
+        tr("取消", "Cancel"), null, tr("立即软重启", "Soft Reboot"), false, new Runnable() {
+          public void run() { executeSoftReboot(); }
+        });
+  }
+
+  void executeSoftReboot() {
+    pendingSoftReboot = false;
+    updateNavBadges();
+    new Thread(new Runnable() { public void run() {
       try {
-        long kb = Long.parseLong(p[0]);
-        return String.format(java.util.Locale.US, "%.1f GB", kb / 1024.0 / 1024.0);
-      } catch (Throwable t) { }
-    }
-    return "未知";
+        File modSh = new File(getFilesDir(), "noh_ksu_modules.sh");
+        copyAsset("noh_ksu_modules.sh", modSh, true);
+        String cmd = "( sh " + SystemInspector.shellQuote(modSh.getAbsolutePath())
+            + " </dev/null >/data/local/tmp/.ksumod.last.out 2>&1; "
+            + "cp /data/local/tmp/.ksumod.last.out /data/local/tmp/.ksumod.out 2>/dev/null ) "
+            + "</dev/null >/dev/null 2>&1 & echo SOFT_REBOOT_SCHEDULED";
+        final String out = SystemInspector.rootCmd(cmd, 15000);
+        ui.post(new Runnable() { public void run() {
+          Toast.makeText(MainActivity.this,
+              tr("正在软重启系统界面，完成后请重新打开本 App", "Soft rebooting UI; reopen this app once ready"),
+              Toast.LENGTH_LONG).show();
+          appendLog("[SoftReboot] Scheduled module reload + zygote restart (" + out.trim() + ").\n");
+        }});
+      } catch (final Throwable t) {
+        ui.post(new Runnable() { public void run() {
+          Toast.makeText(MainActivity.this, tr("软重启失败: ", "Soft reboot failed: ") + t, Toast.LENGTH_SHORT).show();
+        }});
+      }
+    }}).start();
   }
 
-  String kernelShort() {
-    String v = System.getProperty("os.version", "");
-    return v.length() == 0 ? "4.14.116" : v;
+  void confirmReinstallManager() {
+    M3Widgets.showDialog(this, palette, "ic_build", palette.primary,
+        tr("安装 / 修复兼容版管理器？", "Install / Repair Bundled Manager?"),
+        tr("将把内置的 KernelSU Manager v3.1.0 (32302 补丁版) 覆盖安装至系统（支持从不兼容的高版本降级恢复超级用户与模块页）。",
+           "Silently installs bundled KernelSU Manager v3.1.0 (32302), supporting downgrade from incompatible UAPI v7 builds."),
+        tr("取消", "Cancel"), null, tr("开始安装", "Install"), false, new Runnable() {
+          public void run() {
+            Toast.makeText(MainActivity.this,
+                tr("正在安装兼容版 KernelSU 管理器…", "Installing KernelSU Manager v3.1.0…"),
+                Toast.LENGTH_SHORT).show();
+            beginLoading();
+            new Thread(new Runnable() { public void run() {
+              try {
+                File apk = new File(getFilesDir(), "KernelSU_manager.apk");
+                copyAsset("KernelSU_manager.apk", apk, false);
+                SystemInspector.rootCmd("cp " + SystemInspector.shellQuote(apk.getAbsolutePath())
+                    + " /data/local/tmp/KernelSU_manager.apk && chmod 644 /data/local/tmp/KernelSU_manager.apk", 15000);
+                String inst = SystemInspector.rootCmd("pm install -r -d /data/local/tmp/KernelSU_manager.apk 2>&1", 60000);
+                if (inst == null || !inst.contains("Success")) {
+                  SystemInspector.rootCmd("pm uninstall me.weishu.kernelsu 2>&1", 20000);
+                  inst = SystemInspector.rootCmd("pm install -r /data/local/tmp/KernelSU_manager.apk 2>&1", 60000);
+                }
+                final String fi = inst == null ? "" : inst.trim();
+                ui.post(new Runnable() { public void run() {
+                  appendLog("\n[Manager Install]\n" + fi + "\n");
+                  Toast.makeText(MainActivity.this,
+                      fi.contains("Success")
+                          ? tr("KernelSU 管理器 v3.1.0 已安装就绪", "KernelSU Manager v3.1.0 installed")
+                          : (tr("安装结果: ", "Install output: ") + fi),
+                      Toast.LENGTH_LONG).show();
+                  refreshAll(false);
+                }});
+              } catch (final Throwable t) {
+                ui.post(new Runnable() { public void run() {
+                  Toast.makeText(MainActivity.this, tr("安装失败: ", "Install failed: ") + t, Toast.LENGTH_LONG).show();
+                }});
+              } finally {
+                endLoading();
+              }
+            }}).start();
+          }
+        });
   }
 
-  String kernelFullText() {
-    String v = readSmall("/proc/version", 512).trim();
-    if (v.startsWith("Linux version ")) v = v.substring(14);
-    if (v.length() == 0) {
-      // 未 root 时华为 SELinux 禁止读 /proc/version，回退到 JVM 属性
-      String arch = System.getProperty("os.arch", "aarch64");
-      return "Linux " + kernelShort() + " · " + arch;
-    }
-    int p = v.indexOf(" (");
-    int q = v.lastIndexOf(") ");
-    if (p > 0 && q > p) return v.substring(0, p) + " · " + v.substring(q + 2).trim();
-    return v;
+  void runModuleActivationScript() {
+    Toast.makeText(MainActivity.this,
+        tr("正在重新运行模块激活脚本…", "Running module activation script…"),
+        Toast.LENGTH_SHORT).show();
+    beginLoading();
+    new Thread(new Runnable() { public void run() {
+      try {
+        File modSh = new File(getFilesDir(), "noh_ksu_modules.sh");
+        copyAsset("noh_ksu_modules.sh", modSh, true);
+        final String out = SystemInspector.rootCmd("NOH_NO_ZYGOTE=1 sh "
+            + SystemInspector.shellQuote(modSh.getAbsolutePath())
+            + " </dev/null >/data/local/tmp/.ksumod.out 2>&1; cat /data/local/tmp/.ksumod.out", 60000);
+        ui.post(new Runnable() { public void run() {
+          appendLog("\n[Module Activation]\n" + out + "\n");
+          if (out != null && out.contains("NEED_ZYGOTE_RESTART=1")) {
+            pendingSoftReboot = true;
+            updateNavBadges();
+            Toast.makeText(MainActivity.this,
+                tr("脚本完成，需要软重启以完成 Zygisk/LSPosed 注入", "Done — soft reboot required for Zygisk/LSPosed injection"),
+                Toast.LENGTH_LONG).show();
+          } else {
+            Toast.makeText(MainActivity.this,
+                tr("模块激活脚本执行完成（详见终端页）", "Module script finished (see Terminal tab)"),
+                Toast.LENGTH_SHORT).show();
+          }
+          refreshAll(false);
+        }});
+      } catch (final Throwable t) {
+        ui.post(new Runnable() { public void run() {
+          Toast.makeText(MainActivity.this, tr("执行失败: ", "Failed: ") + t, Toast.LENGTH_SHORT).show();
+        }});
+      } finally {
+        endLoading();
+      }
+    }}).start();
   }
 
-  String uptimeText() {
-    long min = SystemClock.elapsedRealtime() / 60000L;
-    if (min < 60) return min + " 分钟";
-    return (min / 60) + " 小时 " + (min % 60) + " 分钟";
+  void toggleMapleArtProp() {
+    final String nextVal = "1".equals(envSnap.mapleProp) ? "0" : "1";
+    String msg = "1".equals(nextVal)
+        ? tr("将写入 persist.mygote.ss.disable=1，使 system_server 下次完整重启后运行在 ART 模式（华为 EMUI 11 运行 LSPosed 必需）。",
+             "Sets persist.mygote.ss.disable=1 so system_server runs on ART after the next full reboot (required for LSPosed on EMUI 11).")
+        : tr("将恢复 persist.mygote.ss.disable=0（默认 Maple 模式，下次完整重启生效）。",
+             "Resets persist.mygote.ss.disable=0 (stock Maple runtime after the next full reboot).");
+    M3Widgets.showDialog(this, palette, "ic_kernel", palette.primary,
+        tr("修改华为系统运行时配置？", "Update System Runtime Property?"), msg,
+        tr("取消", "Cancel"), null, tr("确认写入", "Apply"), false, new Runnable() {
+          public void run() {
+            new Thread(new Runnable() { public void run() {
+              try {
+                SystemInspector.rootCmd("setprop persist.mygote.ss.disable " + nextVal, 6000);
+                ui.post(new Runnable() { public void run() {
+                  Toast.makeText(MainActivity.this, "persist.mygote.ss.disable=" + nextVal, Toast.LENGTH_SHORT).show();
+                  refreshAll(false);
+                }});
+              } catch (final Throwable t) {
+                ui.post(new Runnable() { public void run() {
+                  Toast.makeText(MainActivity.this, tr("写入失败: ", "Failed: ") + t, Toast.LENGTH_SHORT).show();
+                }});
+              }
+            }}).start();
+          }
+        });
   }
 
-  String screenText() {
+  void toggleSelinuxMode() {
+    final boolean toEnforcing = "Permissive".equalsIgnoreCase(envSnap.selinux);
+    final String cmd = toEnforcing ? "setenforce 1 && getenforce" : "setenforce 0 && getenforce";
+    new Thread(new Runnable() { public void run() {
+      try {
+        final String res = SystemInspector.rootCmd(cmd, 6000).trim();
+        ui.post(new Runnable() { public void run() {
+          Toast.makeText(MainActivity.this, "SELinux: " + res, Toast.LENGTH_SHORT).show();
+          appendLog("[SELinux] " + cmd + " -> " + res + "\n");
+          refreshAll(false);
+        }});
+      } catch (final Throwable t) {
+        ui.post(new Runnable() { public void run() {
+          Toast.makeText(MainActivity.this, tr("切换失败: ", "Failed: ") + t, Toast.LENGTH_SHORT).show();
+        }});
+      }
+    }}).start();
+  }
+
+  void openManager() {
     try {
-      DisplayMetrics dm = new DisplayMetrics();
-      getWindowManager().getDefaultDisplay().getRealMetrics(dm);
-      return dm.widthPixels + " × " + dm.heightPixels;
-    } catch (Throwable t) { return "未知"; }
+      Intent it = getPackageManager().getLaunchIntentForPackage(SystemInspector.PKG_KSU_MANAGER);
+      if (it == null) {
+        Toast.makeText(this,
+            tr("未安装 KernelSU 管理器，可先激活 KernelSU 或在工具箱修复",
+               "KernelSU Manager is not installed; activate KernelSU or use Toolbox to install"),
+            Toast.LENGTH_LONG).show();
+        return;
+      }
+      it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(it);
+    } catch (Throwable t) {
+      Toast.makeText(this, tr("打开失败: ", "Launch failed: ") + t, Toast.LENGTH_SHORT).show();
+    }
   }
 
-  String abiText() {
+  void copyText(String label, String text) {
     try {
-      if (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0) return Build.SUPPORTED_ABIS[0];
-    } catch (Throwable t) { }
-    return "arm64-v8a";
+      ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+      if (cm != null) {
+        cm.setPrimaryClip(ClipData.newPlainText(label, text == null ? "" : text));
+        Toast.makeText(this, tr("已复制到剪贴板", "Copied to clipboard"), Toast.LENGTH_SHORT).show();
+      }
+    } catch (Throwable t) {
+      Toast.makeText(this, tr("复制失败: ", "Copy failed: ") + t, Toast.LENGTH_SHORT).show();
+    }
   }
 
-  void uiPost(Runnable r) { ui.post(r); }
+  // =========================================================================
+  // STATE REFRESH, COMMANDS, EXPLOIT EXECUTION & LOG EXPORT
+  // =========================================================================
+  void refreshAll(final boolean showDoneToast) {
+    refreshing = true;
+    beginLoading();
+    if (homeRefreshIcon != null) M3Widgets.startSpin(homeRefreshIcon);
+    new Thread(new Runnable() { public void run() {
+      final SystemInspector.EnvSnapshot snap = SystemInspector.queryEnvSnapshot(MainActivity.this);
+      final List<SystemInspector.ModuleInfo> mods = snap.rooted
+          ? SystemInspector.loadModules()
+          : new ArrayList<SystemInspector.ModuleInfo>();
+      ui.post(new Runnable() { public void run() {
+        refreshing = false;
+        if (homeRefreshIcon != null) M3Widgets.stopSpin(homeRefreshIcon);
+        endLoading();
+        envSnap = snap;
+        modulesList = mods;
+        if (snap.rooted && snap.activeMode.length() > 0 && !snap.activeMode.equals(selectedMode)) {
+          selectedMode = snap.activeMode;
+          getSharedPreferences("noh", MODE_PRIVATE).edit().putString("mode", selectedMode).apply();
+        }
+        if (snap.rooted && !announced) {
+          announced = true;
+          appendLog("[Detected active " + modeLabel(snap.activeMode) + " session]\n");
+        }
+        renderAllPages();
+        if (!compatWarnShown && snap.targetCheck != null && !snap.targetCheck.allMatch) {
+          compatWarnShown = true;
+          showTargetMismatchDialog(snap.targetCheck, false);
+        }
+        if (showDoneToast) {
+          Toast.makeText(MainActivity.this,
+              snap.rooted
+                  ? (tr("已刷新 · ", "Refreshed · ") + modeLabel(snap.activeMode) + tr(" 运行中", " Active"))
+                  : tr("已刷新 · 未激活 Root", "Refreshed · Root Inactive"),
+              Toast.LENGTH_SHORT).show();
+        }
+      }});
+    }}).start();
+  }
 
-  String trimLog(String s) {
+  void runCommand(final String cmd) {
+    final String c = cmd == null ? "" : cmd.trim();
+    if (c.length() == 0) return;
+    if (cmdHistory.isEmpty() || !c.equals(cmdHistory.get(cmdHistory.size() - 1))) {
+      cmdHistory.add(c);
+      if (cmdHistory.size() > 15) cmdHistory.remove(0);
+    }
+    cmdHistoryIdx = -1;
+    commandBusy = true;
+    beginLoading();
+    appendLog("\n$ " + c + "\n");
+    new Thread(new Runnable() { public void run() {
+      try {
+        String r = SystemInspector.rootCmd(c, 120000);
+        appendLog(r + "\n");
+      } catch (Throwable t) {
+        appendLog("[Error] " + t + "\n");
+      } finally {
+        commandBusy = false;
+        endLoading();
+      }
+    }}).start();
+  }
+
+  void startSelectedMode() {
+    if (busy || envSnap.rooted) return;
+    busy = true;
+    busyStage = 0;
+    busyStartMs = System.currentTimeMillis();
+    busyLastLine = tr("正在准备二进制资产与内核模块…", "Preparing binary assets & kernel module…");
+    final String mode = selectedMode;
+    final boolean ksu = SystemInspector.MODE_KSU.equals(mode);
+
+    setLog("=== Starting " + modeLabel(mode) + " Mode ===\n");
+    renderHomePage();
+    ui.removeCallbacks(busyTicker);
+    ui.postDelayed(busyTicker, 1000);
+
+    new Thread(new Runnable() { public void run() {
+      String failReason = null;
+      boolean needZygoteRestart = false;
+      try {
+        File dir = getFilesDir();
+        File agent = new File(dir, "noh_agent");
+        copyAsset("noh_agent", agent, true);
+        File logf = new File(dir, "noh_agent.log");
+        if (logf.exists()) logf.delete();
+
+        ProcessBuilder pb = new ProcessBuilder(agent.getAbsolutePath(), logf.getAbsolutePath());
+        pb.redirectErrorStream(true);
+        pb.environment().put("NOH_APP", "1");
+        if (ksu) {
+          File ko = new File(dir, "kernelsu_noh.ko");
+          File cert = new File(dir, "ksu_noh_cert.der");
+          copyAsset("kernelsu_noh.ko", ko, false);
+          copyAsset("ksu_noh_cert.der", cert, false);
+          pb.environment().put("NOH_KSU", "1");
+          pb.environment().put("NOH_KSU_KO", ko.getAbsolutePath());
+          pb.environment().put("NOH_KSU_CERT", cert.getAbsolutePath());
+        }
+        Log.i("NOHROOT", "starting agent mode=" + mode + " " + agent.getAbsolutePath());
+        final Process p = pb.start();
+        new Thread(new Runnable() { public void run() {
+          try {
+            InputStream in = p.getInputStream();
+            byte[] b = new byte[4096];
+            while (in.read(b) >= 0) { }
+          } catch (Throwable ignored) { }
+        }}).start();
+
+        boolean ok = false;
+        long lastLen = -1;
+        long t0 = System.currentTimeMillis();
+        while (System.currentTimeMillis() - t0 < 180000) {
+          Thread.sleep(1000);
+          String log = readFile(logf);
+          if (log.length() != lastLen) {
+            lastLen = log.length();
+            final String snap = trimLog(log);
+            busyLastLine = extractLastNonEmptyLine(snap);
+            int st = 0;
+            if (log.contains("prepare_kernel_page") || log.contains("order3 absorb") || log.contains("collisions found")) st = 1;
+            if (log.contains("leaked mm_struct") || log.contains("reclaim sends") || log.contains("phase lock")) st = 2;
+            if (log.contains("hijack: open") || log.contains("HIJACKED") || log.contains("permissive_map")
+                || log.contains("PERM_ARMED") || log.contains("NOH_KSU_LOADED")) st = 3;
+            if (log.contains("NOH_ROOT_READY")) st = 4;
+            busyStage = Math.max(busyStage, st);
+            ui.post(new Runnable() { public void run() {
+              setLog(snap);
+              updateBusyCardInPlace();
+            }});
+          }
+          if (log.contains("NOH_ROOT_READY")) {
+            if (ksu) {
+              if (log.contains("NOH_KSU_LOADED")) { ok = true; break; }
+              failReason = tr("KernelSU 模块加载失败（见终端 ksu: 日志）", "KernelSU LKM failed to load (see Terminal logs)");
+              break;
+            } else {
+              ok = true;
+              break;
+            }
+          }
+          if (ksu && log.contains("NOH_KSU_LOAD_FAIL")) {
+            failReason = tr("KernelSU 模块加载失败（NOH_KSU_LOAD_FAIL）", "KernelSU LKM load failed (NOH_KSU_LOAD_FAIL)");
+            break;
+          }
+          if (log.contains("KASLR slide leak failed") || log.contains("prepare_kernel_page failed")
+              || log.contains("stage5 FAIL") || log.contains("stage5 end")) {
+            failReason = tr("利用链未命中（可重试；连续 2-3 次未命中建议手动重启手机后再试）",
+                            "Exploit missed (retry, or reboot after 2–3 consecutive misses)");
+            break;
+          }
+          if (!p.isAlive() && log.length() > 0) {
+            failReason = tr("agent 进程已退出", "Agent process exited");
+            break;
+          }
+        }
+
+        if (!ok) {
+          final String fr = failReason == null
+              ? tr("本次未成功（若触发重启请等开机后重试）", "Activation failed (retry after reboot if triggered)")
+              : failReason;
+          finishBusyWithError(fr);
+          return;
+        }
+
+        boolean up = false;
+        for (int i = 0; i < 30; i++) {
+          if (SystemInspector.probeSocket()) { up = true; break; }
+          Thread.sleep(500);
+        }
+        if (!up) {
+          finishBusyWithError(tr("Root 命令服务未就绪，请重试", "Root daemon socket not ready; please retry"));
+          return;
+        }
+
+        busyStage = 4;
+        busyLastLine = ksu
+            ? tr("正在部署 /data/adb、模块激活与 KernelSU 管理器…", "Deploying /data/adb, modules, and KernelSU Manager…")
+            : tr("正在部署全局 su 与 OverlayFS…", "Deploying global su & OverlayFS…");
+        ui.post(new Runnable() { public void run() { updateBusyCardInPlace(); }});
+
+        File nohsu = new File(dir, "nohsu");
+        copyAsset("nohsu", nohsu, true);
+        String common = "cp " + nohsu.getAbsolutePath() + " /data/local/tmp/nohsu; chmod 755 /data/local/tmp/nohsu; "
+            + "ln -sf nohsu /data/local/tmp/su; chmod 0777 /data/local/tmp;";
+        SystemInspector.rootCmd(common, 20000);
+
+        final StringBuilder deployLog = new StringBuilder();
+        boolean deployOk = true;
+
+        if (!ksu) {
+          File mm = new File(dir, "magisk_mount");
+          copyAsset("magisk_mount", mm, true);
+          String cmd = "cp " + mm.getAbsolutePath() + " /data/local/tmp/magisk_mount; chmod 755 /data/local/tmp/magisk_mount; "
+              + "/data/local/tmp/magisk_mount /data/local/tmp/nohsu; echo DEPLOY_OK";
+          String r = SystemInspector.rootCmd(cmd, 30000);
+          deployLog.append("[Deploy Magisk su]\n").append(r).append("\n");
+          if (r == null || !r.contains("DEPLOY_OK")) deployOk = false;
+        } else {
+          File ksuSu = new File(dir, "ksu_su");
+          File ksud = new File(dir, "ksud");
+          File modSh = new File(dir, "noh_ksu_modules.sh");
+          copyAsset("ksu_su", ksuSu, true);
+          copyAsset("ksud", ksud, true);
+          copyAsset("noh_ksu_modules.sh", modSh, true);
+          String dep = "mkdir -p /data/adb /data/adb/ksu /data/adb/ksu/bin /data/adb/ksu/profile/templates /data/adb/modules; "
+              + "cp " + ksuSu.getAbsolutePath() + " /data/adb/su; "
+              + "cp " + ksuSu.getAbsolutePath() + " /data/adb/ksu/bin/su; "
+              + "cp " + ksud.getAbsolutePath() + " /data/adb/ksu/bin/ksud; "
+              + "chown 0:0 /data/adb /data/adb/su /data/adb/ksu /data/adb/ksu/bin /data/adb/ksu/bin/su /data/adb/ksu/bin/ksud 2>/dev/null; "
+              + "chmod 0711 /data/adb; chmod 0700 /data/adb/ksu; "
+              + "chmod 0755 /data/adb/ksu/bin /data/adb/su /data/adb/ksu/bin/su /data/adb/ksu/bin/ksud; "
+              + "ln -sf /data/adb/ksu/bin/ksud /data/adb/ksud; "
+              + "chcon u:object_r:system_file:s0 /data/adb /data/adb/su /data/adb/ksu /data/adb/ksu/bin /data/adb/ksu/bin/su /data/adb/ksu/bin/ksud 2>/dev/null; "
+              + "echo DEPLOY_OK";
+          String r = SystemInspector.rootCmd(dep, 30000);
+          deployLog.append("[Deploy KernelSU /data/adb]\n").append(r).append("\n");
+          if (r == null || !r.contains("DEPLOY_OK")) deployOk = false;
+
+          String modOut = SystemInspector.rootCmd("NOH_NO_ZYGOTE=1 sh "
+              + SystemInspector.shellQuote(modSh.getAbsolutePath())
+              + " </dev/null >/data/local/tmp/.ksumod.out 2>&1; cat /data/local/tmp/.ksumod.out; rm -f /data/local/tmp/.ksumod.out", 60000);
+          deployLog.append("[KernelSU Modules]\n").append(modOut).append("\n");
+          if (modOut != null && modOut.contains("NEED_ZYGOTE_RESTART=1")) needZygoteRestart = true;
+
+          File apk = new File(dir, "KernelSU_manager.apk");
+          copyAsset("KernelSU_manager.apk", apk, false);
+          String prep = "cp " + apk.getAbsolutePath() + " /data/local/tmp/KernelSU_manager.apk; chmod 644 /data/local/tmp/KernelSU_manager.apk;";
+          SystemInspector.rootCmd("sh -c " + SystemInspector.shellQuote(prep), 15000);
+          String inst = SystemInspector.rootCmd("pm install -r -d /data/local/tmp/KernelSU_manager.apk 2>&1", 60000);
+          if (inst == null || !inst.contains("Success")) {
+            SystemInspector.rootCmd("pm uninstall me.weishu.kernelsu 2>&1", 20000);
+            inst = SystemInspector.rootCmd("pm install -r /data/local/tmp/KernelSU_manager.apk 2>&1", 60000);
+          }
+          deployLog.append("[Install KernelSU Manager]\n").append(inst).append("\n");
+
+          String ver = SystemInspector.rootCmd("cat /proc/modules | grep kernelsu_noh; /data/adb/su -v; /data/adb/ksu/bin/ksud --version 2>&1", 10000);
+          deployLog.append("[KernelSU Self-Check]\n").append(ver).append("\n");
+          if (ver == null || !ver.contains("kernelsu_noh")) deployOk = false;
+        }
+
+        final boolean fOk = deployOk;
+        final String fLog = deployLog.toString();
+        ui.post(new Runnable() { public void run() {
+          busy = false;
+          ui.removeCallbacks(busyTicker);
+          appendLog("\n" + fLog);
+          if (fOk) {
+            appendLog("[Done] " + modeLabel(mode) + " mode ready.\n");
+            Toast.makeText(MainActivity.this,
+                modeLabel(mode) + tr(" 模式已激活 ✓", " mode activated ✓"), Toast.LENGTH_LONG).show();
+          } else {
+            Toast.makeText(MainActivity.this,
+                tr("部署步骤有异常，请查看终端日志", "Deployment issues detected; see Terminal logs"),
+                Toast.LENGTH_LONG).show();
+          }
+          refreshAll(false);
+        }});
+
+        if (fOk && needZygoteRestart) {
+          Thread.sleep(1200);
+          ui.post(new Runnable() { public void run() {
+            Toast.makeText(MainActivity.this,
+                tr("正在重启系统界面以激活 Zygisk Next / LSPosed，完成后请重新打开本 App",
+                   "Restarting userspace for Zygisk/LSPosed; reopen this app once ready"),
+                Toast.LENGTH_LONG).show();
+            appendLog("[Notice] Scheduling zygote restart for Zygisk/LSPosed activation.\n");
+          }});
+          Thread.sleep(1800);
+          SystemInspector.rootCmd("(sleep 2; setprop ctl.restart zygote) </dev/null >/dev/null 2>&1 & echo RESTART_SCHEDULED", 10000);
+        }
+      } catch (Throwable t) {
+        finishBusyWithError(String.valueOf(t));
+      }
+    }}).start();
+  }
+
+  void finishBusyWithError(final String reason) {
+    ui.post(new Runnable() { public void run() {
+      busy = false;
+      ui.removeCallbacks(busyTicker);
+      appendLog("\n[Failed] " + reason + "\n");
+      Toast.makeText(MainActivity.this, reason, Toast.LENGTH_LONG).show();
+      renderHomePage();
+    }});
+  }
+
+  void startExportLog() {
+    if (exporting) return;
+    exporting = true;
+    beginLoading();
+    if (btnExport != null) {
+      btnExport.setEnabled(false);
+      btnExport.setAlpha(0.6f);
+    }
+    if (btnExportLabel != null) btnExportLabel.setText(tr("采集中…", "Collecting…"));
+    final String uiSnap = logBuffer;
+    final String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
+
+    new Thread(new Runnable() { public void run() {
+      File outFile = null;
+      String mime = "application/gzip";
+      String note = "";
+      try {
+        if (SystemInspector.probeSocket()) {
+          File script = new File(getFilesDir(), "noh_softreboot_log.sh");
+          copyAsset("noh_softreboot_log.sh", script, true);
+          String out = SystemInspector.rootCmd("sh " + SystemInspector.shellQuote(script.getAbsolutePath()) + " 2>&1", 120000);
+          String tmp = null;
+          if (out != null) {
+            String[] lines = out.split("\\r?\\n");
+            for (int i = 0; i < lines.length; i++) {
+              if (lines[i].startsWith("LOG_TMP=")) tmp = lines[i].substring(8).trim();
+            }
+          }
+          if (tmp != null && tmp.length() > 0) {
+            File dest = new File(getFilesDir(), "noh_log_" + stamp + ".tgz");
+            SystemInspector.rootCmd("cp " + SystemInspector.shellQuote(tmp) + " "
+                + SystemInspector.shellQuote(dest.getAbsolutePath())
+                + " && chmod 644 " + SystemInspector.shellQuote(dest.getAbsolutePath()) + " && echo EXPORT_COPY_OK", 15000);
+            if (dest.exists() && dest.length() > 100) outFile = dest;
+            else note = "Failed to copy archive";
+          } else {
+            note = "Collector returned no archive path";
+          }
+        } else {
+          note = "Root daemon not running";
+        }
+      } catch (Throwable t) { note = String.valueOf(t); }
+
+      if (outFile == null) {
+        try {
+          File txt = new File(getFilesDir(), "noh_log_" + stamp + ".txt");
+          StringBuilder sb = new StringBuilder();
+          sb.append("=== KirinSU Diagnostic Log (Text Fallback) ===\n");
+          sb.append("Time: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n");
+          sb.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n");
+          sb.append("OS: Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
+          sb.append("App: ").append(SystemInspector.appVersionLabel(MainActivity.this)).append("\n");
+          sb.append("Root: ").append(envSnap.rooted ? ("Active (" + envSnap.activeMode + ")") : "Inactive").append("\n");
+          sb.append("Note: ").append(note.length() == 0 ? "Root collection unavailable" : note).append("\n\n");
+          sb.append("===== UI Logs =====\n").append(uiSnap).append("\n");
+          String agent = readFile(new File(getFilesDir(), "noh_agent.log"));
+          if (agent.length() > 0) sb.append("\n===== noh_agent.log =====\n").append(trimLog(agent)).append("\n");
+          FileOutputStream fo = new FileOutputStream(txt);
+          fo.write(sb.toString().getBytes("UTF-8"));
+          fo.close();
+          outFile = txt;
+          mime = "text/plain";
+        } catch (Throwable t) { note = note + " / " + t; }
+      }
+
+      final File f = outFile;
+      final String fm = mime;
+      final String fe = note;
+      ui.post(new Runnable() { public void run() {
+        exporting = false;
+        endLoading();
+        if (btnExport != null) {
+          btnExport.setEnabled(true);
+          btnExport.setAlpha(1f);
+        }
+        if (btnExportLabel != null) btnExportLabel.setText(tr("导出", "Export"));
+        if (f == null || !f.exists()) {
+          Toast.makeText(MainActivity.this, tr("日志收集失败: ", "Export failed: ") + fe, Toast.LENGTH_LONG).show();
+          return;
+        }
+        pendingExportFile = f;
+        Intent it = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        it.addCategory(Intent.CATEGORY_OPENABLE);
+        it.setType(fm);
+        it.putExtra(Intent.EXTRA_TITLE, f.getName());
+        try {
+          startActivityForResult(it, REQ_EXPORT);
+        } catch (Throwable t) {
+          Toast.makeText(MainActivity.this, tr("无法打开文件管理器: ", "Cannot open document picker: ") + t, Toast.LENGTH_LONG).show();
+        }
+      }});
+    }}).start();
+  }
+
+  @Override protected void onActivityResult(int req, int res, Intent data) {
+    super.onActivityResult(req, res, data);
+    if (req != REQ_EXPORT) return;
+    if (res != RESULT_OK || data == null || data.getData() == null || pendingExportFile == null) {
+      Toast.makeText(this, tr("已取消导出", "Export cancelled"), Toast.LENGTH_SHORT).show();
+      return;
+    }
+    final Uri uri = data.getData();
+    final File f = pendingExportFile;
+    new Thread(new Runnable() { public void run() {
+      boolean ok = false;
+      String msg = "";
+      try {
+        InputStream in = new FileInputStream(f);
+        OutputStream out = getContentResolver().openOutputStream(uri);
+        if (out == null) throw new Exception("Cannot open output stream");
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        out.flush();
+        out.close();
+        in.close();
+        ok = true;
+      } catch (Throwable t) { msg = String.valueOf(t); }
+      final boolean fok = ok;
+      final String fmsg = msg;
+      ui.post(new Runnable() { public void run() {
+        if (fok) {
+          Toast.makeText(MainActivity.this, tr("日志已导出：", "Exported: ") + f.getName(), Toast.LENGTH_LONG).show();
+          appendLog("[Export] Saved: " + f.getName() + "\n");
+        } else {
+          Toast.makeText(MainActivity.this, tr("导出失败: ", "Export failed: ") + fmsg, Toast.LENGTH_LONG).show();
+        }
+      }});
+    }}).start();
+  }
+
+  // ---------- log & file helpers ----------
+  static String modeLabel(String mode) {
+    return SystemInspector.MODE_KSU.equals(mode) ? "KernelSU" : "Magisk";
+  }
+
+  static String trimLog(String s) {
     if (s == null) return "";
     if (s.length() > 60000) return s.substring(s.length() - 60000);
     return s;
   }
 
+  static String extractLastNonEmptyLine(String s) {
+    if (s == null) return "";
+    String[] lines = s.split("\\r?\\n");
+    for (int i = lines.length - 1; i >= 0; i--) {
+      String t = lines[i].trim();
+      if (t.length() > 0) return t;
+    }
+    return "";
+  }
+
   void setLog(final String s) {
-    persistUiLog(true, s);
-    uiPost(new Runnable() { public void run() {
-      logView.setText(s);
-      scrollLogDown();
+    logBuffer = s == null ? "" : s;
+    persistUiLog(true, logBuffer);
+    ui.post(new Runnable() { public void run() {
+      if (logView != null) {
+        logView.setText(logBuffer);
+        scrollLogDown();
+      }
     }});
   }
 
   void appendLog(final String s) {
+    if (s == null) return;
+    logBuffer = logBuffer + s;
+    if (logBuffer.length() > 80000) logBuffer = logBuffer.substring(10000);
     persistUiLog(false, s);
-    uiPost(new Runnable() { public void run() {
-      logView.append(s);
-      if (logView.getText().length() > 80000) {
-        logView.setText(logView.getText().subSequence(10000, logView.getText().length()));
+    ui.post(new Runnable() { public void run() {
+      if (logView != null) {
+        logView.setText(logBuffer);
+        scrollLogDown();
       }
-      scrollLogDown();
     }});
+  }
+
+  void scrollLogDown() {
+    if (logScroll != null) {
+      logScroll.post(new Runnable() { public void run() { logScroll.fullScroll(View.FOCUS_DOWN); }});
+    }
   }
 
   synchronized void persistUiLog(boolean replace, String s) {
@@ -293,23 +2811,7 @@ public class MainActivity extends Activity {
         fo2.write(cut.getBytes("UTF-8"));
         fo2.close();
       }
-    } catch (Throwable t) { }
-  }
-
-  void scrollLogDown() {
-    logScroll.post(new Runnable() { public void run() { logScroll.fullScroll(View.FOCUS_DOWN); }});
-  }
-
-  void setStatus(final String title, final String sub, final int dotColor, final boolean ok) {
-    uiPost(new Runnable() { public void run() {
-      statusTitle.setText(title);
-      statusTitle.setTextColor(ok ? C_TEXT : C_TEXT);
-      statusSub.setText(sub);
-      GradientDrawable d = new GradientDrawable();
-      d.setShape(GradientDrawable.OVAL);
-      d.setColor(dotColor);
-      statusDot.setBackground(d);
-    }});
+    } catch (Throwable ignored) { }
   }
 
   static String readFile(File f) {
@@ -320,7 +2822,7 @@ public class MainActivity extends Activity {
       int n;
       while ((n = r.read(b)) > 0) sb.append(b, 0, n);
       r.close();
-    } catch (Throwable t) { }
+    } catch (Throwable ignored) { }
     return sb.toString();
   }
 
@@ -334,1252 +2836,5 @@ public class MainActivity extends Activity {
     in.close();
     dst.setReadable(true, false);
     if (executable) dst.setExecutable(true, false);
-  }
-
-  boolean probeSocket() {
-    LocalSocket s = new LocalSocket();
-    try {
-      s.connect(new LocalSocketAddress(SOCK, LocalSocketAddress.Namespace.FILESYSTEM));
-      s.close();
-      return true;
-    } catch (Throwable t) {
-      try { s.close(); } catch (Throwable t2) { }
-      return false;
-    }
-  }
-
-  // send a command line to root daemon, return output (with __RC stripped)
-  static String rootCmd(String command) throws Exception {
-    LocalSocket s = new LocalSocket();
-    s.connect(new LocalSocketAddress(SOCK, LocalSocketAddress.Namespace.FILESYSTEM));
-    OutputStream os = s.getOutputStream();
-    os.write((command + "\n").getBytes("UTF-8"));
-    os.flush();
-    try { s.shutdownOutput(); } catch (Throwable t) { }
-    InputStream in = s.getInputStream();
-    ByteArrayOutputStream bo = new ByteArrayOutputStream();
-    byte[] buf = new byte[8192];
-    int n;
-    while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-    s.close();
-    String r = new String(bo.toByteArray(), "UTF-8");
-    int idx = r.lastIndexOf("__RC=");
-    if (idx >= 0) {
-      int cut = idx;
-      if (cut > 0 && r.charAt(cut - 1) == '\n') cut--;
-      r = r.substring(0, cut);
-    }
-    return r;
-  }
-
-  class ModeCard {
-    LinearLayout root;
-    TextView title;
-    TextView desc;
-    TextView check;
-    int accent;
-  }
-
-  ModeCard buildModeCard(String titleText, String descText, int accent, String tagText) {
-    ModeCard mc = new ModeCard();
-    mc.accent = accent;
-
-    LinearLayout box = new LinearLayout(this);
-    box.setOrientation(LinearLayout.VERTICAL);
-    box.setPadding(dp(15), dp(14), dp(15), dp(13));
-    box.setGravity(Gravity.START);
-    box.setClickable(true);
-    box.setFocusable(true);
-    box.setElevation(dp(1));
-
-    LinearLayout titleRow = new LinearLayout(this);
-    titleRow.setOrientation(LinearLayout.HORIZONTAL);
-    titleRow.setGravity(Gravity.CENTER_VERTICAL);
-    box.addView(titleRow, new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-    mc.title = new TextView(this);
-    mc.title.setText(titleText);
-    mc.title.setTextColor(C_TEXT);
-    mc.title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-    mc.title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    mc.title.setSingleLine(true);
-    mc.title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    titleRow.addView(mc.title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-    if (tagText != null && tagText.length() > 0) {
-      TextView tag = new TextView(this);
-      tag.setText(tagText);
-      int tagColor = accent == C_MAGISK ? C_WARN : accent;
-      tag.setTextColor(tagColor);
-      tag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-      tag.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-      tag.setGravity(Gravity.CENTER);
-      tag.setPadding(dp(7), dp(2), dp(7), dp(2));
-      GradientDrawable td = new GradientDrawable();
-      td.setShape(GradientDrawable.RECTANGLE);
-      td.setCornerRadius(dp(20));
-      td.setColor(alphaColor(tagColor, 40));
-      td.setStroke(Math.max(1, dp(1.0f)), tagColor);
-      tag.setBackground(td);
-      LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      tagLp.leftMargin = dp(4);
-      titleRow.addView(tag, tagLp);
-    }
-
-    mc.desc = new TextView(this);
-    mc.desc.setText(descText);
-    mc.desc.setTextColor(C_MUTED);
-    mc.desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-    mc.desc.setLineSpacing(dp(2), 1.0f);
-    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    dlp.topMargin = dp(8);
-    box.addView(mc.desc, dlp);
-
-    mc.check = new TextView(this);
-    mc.check.setText("● 已选择");
-    mc.check.setTextColor(accent);
-    mc.check.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-    mc.check.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    clp.topMargin = dp(10);
-    box.addView(mc.check, clp);
-
-    mc.root = box;
-    return mc;
-  }
-
-  // ---------- ui ----------
-  @Override protected void onCreate(Bundle b) {
-    super.onCreate(b);
-    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    getWindow().setStatusBarColor(C_BG);
-    getWindow().setNavigationBarColor(C_NAV);
-    try {
-      getWindow().getDecorView().setSystemUiVisibility(
-          View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-    } catch (Throwable t) { }
-
-    SharedPreferences sp = getSharedPreferences("noh", MODE_PRIVATE);
-    selectedMode = sp.getString("mode", MODE_KSU);
-    if (!MODE_KSU.equals(selectedMode) && !MODE_MAGISK.equals(selectedMode)) selectedMode = MODE_KSU;
-
-    LinearLayout root = new LinearLayout(this);
-    root.setOrientation(LinearLayout.VERTICAL);
-    root.setBackgroundColor(C_BG);
-
-    // ===== Material top app bar =====
-    LinearLayout topBar = new LinearLayout(this);
-    topBar.setOrientation(LinearLayout.VERTICAL);
-    topBar.setPadding(dp(20), dp(14), dp(20), dp(6));
-
-    TextView title = new TextView(this);
-    title.setText("NOH Root");
-    title.setTextColor(C_TEXT);
-    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-    title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    title.setLetterSpacing(0.01f);
-    topBar.addView(title);
-
-    LinearLayout infoRow = new LinearLayout(this);
-    infoRow.setOrientation(LinearLayout.HORIZONTAL);
-    infoRow.setGravity(Gravity.CENTER_VERTICAL);
-    infoRow.setPadding(dp(6), dp(5), dp(6), dp(5));
-    infoRow.setClickable(true);
-    infoRow.setFocusable(true);
-    infoRow.setBackground(ripple(roundRect(0x00000000, 10, 0, 0), 0x1F000000));
-    LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    infoLp.topMargin = dp(2);
-    infoLp.leftMargin = -dp(6);
-    topBar.addView(infoRow, infoLp);
-
-    headerInfoLine = new TextView(this);
-    headerInfoLine.setText("Kirin 9000 · " + Build.MODEL + " · " + emuiShort() + " · " + kernelShort());
-    headerInfoLine.setTextColor(C_MUTED);
-    headerInfoLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-    headerInfoLine.setSingleLine(true);
-    headerInfoLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    infoRow.addView(headerInfoLine, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-    headerChevron = new TextView(this);
-    headerChevron.setText("详情 ▾");
-    headerChevron.setTextColor(C_PRIMARY);
-    headerChevron.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-    headerChevron.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    headerChevron.setPadding(dp(8), dp(2), dp(2), dp(2));
-    infoRow.addView(headerChevron);
-    infoRow.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { toggleHeaderDetail(); }
-    });
-
-    headerDetail = new LinearLayout(this);
-    headerDetail.setOrientation(LinearLayout.VERTICAL);
-    headerDetail.setPadding(dp(14), dp(10), dp(14), dp(11));
-    headerDetail.setBackground(roundRect(C_CARD, 16, C_STROKE, 1.0f));
-    headerDetail.setVisibility(View.GONE);
-    LinearLayout.LayoutParams hdLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    hdLp.topMargin = dp(8);
-    topBar.addView(headerDetail, hdLp);
-    root.addView(topBar);
-
-    // ===== 内容区：主页 / 运行日志 两页 =====
-    FrameLayout content = new FrameLayout(this);
-    LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-    root.addView(content, contentLp);
-
-    // ----- 主页（可上下滑动）-----
-    rootScroll = new ScrollView(this);
-    rootScroll.setFillViewport(true);
-    rootScroll.setVerticalScrollBarEnabled(true);
-    rootScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-
-    LinearLayout rootContent = new LinearLayout(this);
-    rootContent.setOrientation(LinearLayout.VERTICAL);
-    rootContent.setPadding(dp(16), dp(6), dp(16), dp(24));
-    rootScroll.addView(rootContent, new ScrollView.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-    // 状态卡
-    LinearLayout statusCard = new LinearLayout(this);
-    statusCard.setOrientation(LinearLayout.HORIZONTAL);
-    statusCard.setGravity(Gravity.CENTER_VERTICAL);
-    statusCard.setPadding(dp(16), dp(14), dp(12), dp(14));
-    statusCard.setBackground(roundRect(C_CARD, 20, C_STROKE, 1.0f));
-    statusCard.setElevation(dp(1));
-    rootContent.addView(statusCard, new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-    statusDot = new View(this);
-    GradientDrawable dotBg = new GradientDrawable();
-    dotBg.setShape(GradientDrawable.OVAL);
-    dotBg.setColor(C_MUTED);
-    statusDot.setBackground(dotBg);
-    statusCard.addView(statusDot, new LinearLayout.LayoutParams(dp(11), dp(11)));
-
-    LinearLayout statusTexts = new LinearLayout(this);
-    statusTexts.setOrientation(LinearLayout.VERTICAL);
-    LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-    stLp.leftMargin = dp(12);
-    statusCard.addView(statusTexts, stLp);
-
-    statusTitle = new TextView(this);
-    statusTitle.setText("检测中...");
-    statusTitle.setTextColor(C_TEXT);
-    statusTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-    statusTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    statusTexts.addView(statusTitle);
-
-    statusSub = new TextView(this);
-    statusSub.setText("正在检查本次开机的 root 状态");
-    statusSub.setTextColor(C_MUTED);
-    statusSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-    LinearLayout.LayoutParams stSubLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    stSubLp.topMargin = dp(3);
-    statusTexts.addView(statusSub, stSubLp);
-
-    btnReboot = new TextView(this);
-    btnReboot.setText("重启手机");
-    btnReboot.setTextColor(C_TEXT);
-    btnReboot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-    btnReboot.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    btnReboot.setGravity(Gravity.CENTER);
-    btnReboot.setSingleLine(true);
-    btnReboot.setMinWidth(dp(60));
-    btnReboot.setPadding(dp(8), dp(7), dp(8), dp(7));
-    btnReboot.setBackground(ripple(roundRect(C_SURFACE2, 16, C_STROKE, 1.0f), 0x1F000000));
-    btnReboot.setVisibility(View.GONE);
-
-    btnSoftReboot = new TextView(this);
-    btnSoftReboot.setText("软重启");
-    btnSoftReboot.setTextColor(C_TEXT);
-    btnSoftReboot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-    btnSoftReboot.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    btnSoftReboot.setGravity(Gravity.CENTER);
-    btnSoftReboot.setSingleLine(true);
-    btnSoftReboot.setMinWidth(dp(60));
-    btnSoftReboot.setPadding(dp(8), dp(7), dp(8), dp(7));
-    btnSoftReboot.setBackground(ripple(roundRect(alphaColor(C_PRIMARY, 36), 16, C_PRIMARY, 1.0f), 0x1F000000));
-    btnSoftReboot.setVisibility(View.GONE);
-
-    LinearLayout actionCol = new LinearLayout(this);
-    actionCol.setOrientation(LinearLayout.VERTICAL);
-    actionCol.setGravity(Gravity.CENTER);
-    actionCol.addView(btnReboot, new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    srLp.topMargin = dp(5);
-    actionCol.addView(btnSoftReboot, srLp);
-    LinearLayout.LayoutParams acLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    acLp.leftMargin = dp(6);
-    statusCard.addView(actionCol, acLp);
-
-    // 模式区标题
-    TextView modeLabel = new TextView(this);
-    modeLabel.setText("选择模式");
-    modeLabel.setTextColor(C_MUTED);
-    modeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-    modeLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    modeLabel.setLetterSpacing(0.08f);
-    LinearLayout.LayoutParams mlLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    mlLp.topMargin = dp(20);
-    mlLp.leftMargin = dp(4);
-    rootContent.addView(modeLabel, mlLp);
-
-    LinearLayout modeRow = new LinearLayout(this);
-    modeRow.setOrientation(LinearLayout.HORIZONTAL);
-    LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    rowLp.topMargin = dp(10);
-    rootContent.addView(modeRow, rowLp);
-
-    cardMagisk = buildModeCard("Magisk 模式", "全局 su · OverlayFS 挂载\n无模块/授权 · 成功率低", C_MAGISK, "不完善");
-    LinearLayout.LayoutParams cmLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-    cmLp.rightMargin = dp(6);
-    modeRow.addView(cardMagisk.root, cmLp);
-
-    cardKsu = buildModeCard("KernelSU 模式", "内核 LKM 模块 + 管理器\n源码编译 .ko · 签名加载", C_KSU, "推荐");
-    LinearLayout.LayoutParams ckLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-    ckLp.leftMargin = dp(6);
-    modeRow.addView(cardKsu.root, ckLp);
-
-    // 风险提示
-    TextView warn = new TextView(this);
-    warn.setText("⚠ 注意：触发阶段有概率失败，失败时内核崩溃、手机会自动重启。重启完成后重新打开 App 再点启动即可（所选模式会记住）；同一开机只需成功一次，成功后请勿关闭本 App。");
-    warn.setTextColor(C_WARN);
-    warn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-    warn.setLineSpacing(dp(2), 1.0f);
-    warn.setPadding(dp(14), dp(11), dp(14), dp(11));
-    warn.setBackground(roundRect(C_WARN_BG, 14, C_WARN_ST, 1.0f));
-    LinearLayout.LayoutParams warnLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    warnLp.topMargin = dp(14);
-    rootContent.addView(warn, warnLp);
-
-    // 启动按钮（Material 药丸按钮）
-    btnStart = new Button(this);
-    btnStart.setAllCaps(false);
-    btnStart.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-    btnStart.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    btnStart.setTextColor(Color.WHITE);
-    btnStart.setMinHeight(0);
-    btnStart.setMinimumHeight(0);
-    btnStart.setMinWidth(0);
-    btnStart.setMinimumWidth(0);
-    btnStart.setPadding(dp(16), dp(15), dp(16), dp(15));
-    btnStart.setStateListAnimator(null);
-    btnStart.setElevation(dp(2));
-    LinearLayout.LayoutParams startLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    startLp.topMargin = dp(16);
-    rootContent.addView(btnStart, startLp);
-
-    // 打开 KernelSU 管理器
-    btnManager = new Button(this);
-    btnManager.setAllCaps(false);
-    btnManager.setText("打开 KernelSU 管理器");
-    btnManager.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-    btnManager.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    btnManager.setTextColor(C_TEXT);
-    btnManager.setMinHeight(0);
-    btnManager.setMinimumHeight(0);
-    btnManager.setMinWidth(0);
-    btnManager.setMinimumWidth(0);
-    btnManager.setPadding(dp(14), dp(12), dp(14), dp(12));
-    btnManager.setStateListAnimator(null);
-    btnManager.setBackground(ripple(roundRect(alphaColor(C_PRIMARY, 30), 20, C_PRIMARY, 1.0f), 0x1F000000));
-    LinearLayout.LayoutParams bmLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    bmLp.topMargin = dp(10);
-    btnManager.setVisibility(View.GONE);
-    rootContent.addView(btnManager, bmLp);
-
-    // 命令卡片
-    cmdCard = new LinearLayout(this);
-    cmdCard.setOrientation(LinearLayout.HORIZONTAL);
-    cmdCard.setGravity(Gravity.CENTER_VERTICAL);
-    cmdCard.setPadding(dp(10), dp(10), dp(10), dp(10));
-    cmdCard.setBackground(roundRect(C_CARD, 20, C_STROKE, 1.0f));
-    cmdCard.setElevation(dp(1));
-    cmdCard.setVisibility(View.GONE);
-    // 命令输入栏放到「运行日志」页底部（见下方 logPage）
-
-    input = new EditText(this);
-    input.setHint("以 root 执行命令，例如 id");
-    input.setHintTextColor(0xFF6F819A);
-    input.setTextColor(C_TEXT);
-    input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-    input.setSingleLine(true);
-    input.setImeOptions(EditorInfo.IME_ACTION_GO);
-    input.setBackground(roundRect(C_INPUT, 14, C_STROKE, 1.0f));
-    input.setPadding(dp(14), dp(11), dp(14), dp(11));
-    input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-      public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
-        if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE
-            || (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER && event.getAction() == android.view.KeyEvent.ACTION_DOWN)) {
-          if (!commandBusy) runCommand(input.getText().toString());
-          return true;
-        }
-        return false;
-      }
-    });
-    cmdCard.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-    btnRun = new Button(this);
-    btnRun.setAllCaps(false);
-    btnRun.setText("执行");
-    btnRun.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-    btnRun.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    btnRun.setTextColor(Color.WHITE);
-    btnRun.setMinHeight(0);
-    btnRun.setMinimumHeight(0);
-    btnRun.setMinWidth(0);
-    btnRun.setMinimumWidth(0);
-    btnRun.setStateListAnimator(null);
-    btnRun.setPadding(dp(18), dp(11), dp(18), dp(11));
-    btnRun.setBackground(ripple(roundRect(C_PRIMARY, 16, 0, 0), 0x44FFFFFF));
-    LinearLayout.LayoutParams runLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    runLp.leftMargin = dp(8);
-    cmdCard.addView(btnRun, runLp);
-
-    content.addView(rootScroll, new FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-    // ----- 运行日志页 -----
-    logPage = new LinearLayout(this);
-    logPage.setOrientation(LinearLayout.VERTICAL);
-    logPage.setPadding(dp(16), dp(6), dp(16), dp(16));
-    logPage.setVisibility(View.GONE);
-
-    logCard = new LinearLayout(this);
-    logCard.setOrientation(LinearLayout.VERTICAL);
-    logCard.setPadding(dp(14), dp(12), dp(14), dp(14));
-    logCard.setBackground(roundRect(C_CARD, 20, C_STROKE, 1.0f));
-    logCard.setElevation(dp(1));
-    logPage.addView(logCard, new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-    LinearLayout logHeader = new LinearLayout(this);
-    logHeader.setOrientation(LinearLayout.HORIZONTAL);
-    logHeader.setGravity(Gravity.CENTER_VERTICAL);
-    logCard.addView(logHeader, new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-    TextView logTitle = new TextView(this);
-    logTitle.setText("运行日志");
-    logTitle.setTextColor(C_TEXT);
-    logTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-    logTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    logHeader.addView(logTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-    clearBtn = new TextView(this);
-    clearBtn.setText("清空");
-    clearBtn.setTextColor(C_TEXT);
-    clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-    clearBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    clearBtn.setGravity(Gravity.CENTER);
-    clearBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
-    clearBtn.setBackground(ripple(roundRect(C_SURFACE2, 16, C_STROKE, 1.0f), 0x1F000000));
-    clearBtn.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { setLog(""); }
-    });
-    logHeader.addView(clearBtn);
-
-    exportBtn = new TextView(this);
-    exportBtn.setText("导出日志");
-    exportBtn.setTextColor(Color.WHITE);
-    exportBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-    exportBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    exportBtn.setGravity(Gravity.CENTER);
-    exportBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
-    exportBtn.setBackground(ripple(roundRect(C_PRIMARY, 16, 0, 0), 0x44FFFFFF));
-    exportBtn.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { startExportLog(); }
-    });
-    LinearLayout.LayoutParams exLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    exLp.leftMargin = dp(8);
-    logHeader.addView(exportBtn, exLp);
-
-    logScroll = new ScrollView(this);
-    logScroll.setBackground(roundRect(C_TERM_BG, 14, C_STROKE, 1.0f));
-    logScroll.setPadding(dp(12), dp(10), dp(12), dp(10));
-    logScroll.setVerticalScrollBarEnabled(true);
-    LinearLayout.LayoutParams lsLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-    lsLp.topMargin = dp(12);
-    logCard.addView(logScroll, lsLp);
-
-    logView = new TextView(this);
-    logView.setTextColor(C_TERM_TX);
-    logView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-    logView.setTypeface(Typeface.MONOSPACE);
-    logView.setTextIsSelectable(true);
-    logView.setLineSpacing(dp(1.5f), 1.08f);
-    String prevLog = readFile(new File(getFilesDir(), "noh_ui.log"));
-    logView.setText(prevLog.length() > 0 ? trimLog(prevLog) : "等待选择模式并启动…\n");
-    logScroll.addView(logView);
-    LinearLayout.LayoutParams logCmdLp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    logCmdLp.topMargin = dp(12);
-    logPage.addView(cmdCard, logCmdLp);
-    content.addView(logPage, new FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-    // ===== Material 底部导航栏 =====
-    LinearLayout bottomWrap = new LinearLayout(this);
-    bottomWrap.setOrientation(LinearLayout.VERTICAL);
-    bottomWrap.setBackgroundColor(C_NAV);
-    bottomWrap.setElevation(dp(8));
-
-    View divider = new View(this);
-    divider.setBackgroundColor(C_DIVIDER);
-    bottomWrap.addView(divider, new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.5f))));
-
-    LinearLayout bottomBar = new LinearLayout(this);
-    bottomBar.setOrientation(LinearLayout.HORIZONTAL);
-    bottomBar.setGravity(Gravity.CENTER);
-    bottomBar.setPadding(dp(8), dp(6), dp(8), dp(6));
-    bottomWrap.addView(bottomBar, new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-    navRoot = buildNavItem(drawableId("ic_home"), "主页");
-    navLog = buildNavItem(drawableId("ic_log"), "运行日志");
-    bottomBar.addView(navRoot.item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    bottomBar.addView(navLog.item, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    navRoot.item.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { showPage("root"); }
-    });
-    navLog.item.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { showPage("log"); }
-    });
-    root.addView(bottomWrap);
-
-    setContentView(root);
-
-    // listeners
-    cardMagisk.root.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { selectMode(MODE_MAGISK); }
-    });
-    cardKsu.root.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { selectMode(MODE_KSU); }
-    });
-    btnStart.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { if (!busy && !rooted) startSelectedMode(); }
-    });
-    btnRun.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { if (!commandBusy) runCommand(input.getText().toString()); }
-    });
-    btnReboot.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { confirmReboot(); }
-    });
-    btnSoftReboot.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { confirmSoftReboot(); }
-    });
-    btnManager.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { openManager(); }
-    });
-
-    applyModeStyle();
-    showPage("root");
-    refreshState();
-  }
-
-  int drawableId(String name) {
-    try { return getResources().getIdentifier(name, "drawable", getPackageName()); }
-    catch (Throwable t) { return 0; }
-  }
-
-  class NavItem {
-    LinearLayout item;
-    FrameLayout pill;
-    ImageView icon;
-    TextView label;
-  }
-
-  NavItem buildNavItem(int iconRes, String labelText) {
-    NavItem ni = new NavItem();
-    LinearLayout item = new LinearLayout(this);
-    item.setOrientation(LinearLayout.VERTICAL);
-    item.setGravity(Gravity.CENTER);
-    item.setPadding(dp(4), dp(3), dp(4), dp(2));
-    item.setClickable(true);
-    item.setFocusable(true);
-    item.setContentDescription(labelText);
-    item.setBackground(ripple(roundRect(0x00000000, 16, 0, 0), 0x1F000000));
-
-    ni.pill = new FrameLayout(this);
-    item.addView(ni.pill, new LinearLayout.LayoutParams(dp(64), dp(30)));
-
-    ni.icon = new ImageView(this);
-    ni.icon.setImageResource(iconRes);
-    ni.pill.addView(ni.icon, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-
-    ni.label = new TextView(this);
-    ni.label.setText(labelText);
-    ni.label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-    ni.label.setGravity(Gravity.CENTER);
-    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    tlp.topMargin = dp(2);
-    item.addView(ni.label, tlp);
-
-    ni.item = item;
-    return ni;
-  }
-
-  void styleNavItem(NavItem ni, boolean active, int accent) {
-    ni.pill.setBackground(active ? roundRect(alphaColor(accent, 58), 15, 0, 0)
-        : roundRect(0x00000000, 15, 0, 0));
-    ni.icon.setColorFilter(active ? accent : C_MUTED);
-    ni.label.setTextColor(active ? C_TEXT : C_MUTED);
-    ni.label.setTypeface(Typeface.create("sans-serif-medium", active ? Typeface.BOLD : Typeface.NORMAL));
-  }
-
-  void showPage(String page) {
-    boolean rootP = !"log".equals(page);
-    currentPage = rootP ? "root" : "log";
-    rootScroll.setVisibility(rootP ? View.VISIBLE : View.GONE);
-    logPage.setVisibility(rootP ? View.GONE : View.VISIBLE);
-    styleNavItem(navRoot, rootP, C_PRIMARY);
-    styleNavItem(navLog, !rootP, C_PRIMARY);
-    if (!rootP) scrollLogDown();
-  }
-
-  void startExportLog() {
-    if (exporting) return;
-    exporting = true;
-    exportBtn.setEnabled(false);
-    exportBtn.setAlpha(0.6f);
-    exportBtn.setText("正在收集…");
-    final String uiSnap = logView.getText().toString();
-    final String stamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(new java.util.Date());
-    new Thread(new Runnable() { public void run() {
-      File outFile = null;
-      String mime = "application/gzip";
-      String note = "";
-      try {
-        if (probeSocket()) {
-          File script = new File(getFilesDir(), "noh_softreboot_log.sh");
-          copyAsset("noh_softreboot_log.sh", script, true);
-          String out = rootCmd("sh " + shellQuote(script.getAbsolutePath()) + " 2>&1");
-          String tmp = null;
-          if (out != null) {
-            String[] lines = out.split("\\r?\\n");
-            for (int i = 0; i < lines.length; i++) {
-              if (lines[i].startsWith("LOG_TMP=")) tmp = lines[i].substring(8).trim();
-            }
-          }
-          if (tmp != null && tmp.length() > 0) {
-            File dest = new File(getFilesDir(), "noh_log_" + stamp + ".tgz");
-            rootCmd("cp " + shellQuote(tmp) + " " + shellQuote(dest.getAbsolutePath())
-                + " && chmod 644 " + shellQuote(dest.getAbsolutePath()) + " && echo EXPORT_COPY_OK");
-            if (dest.exists() && dest.length() > 100) outFile = dest;
-            else note = "复制日志包失败";
-          } else {
-            note = "采集脚本未返回日志路径";
-          }
-        } else {
-          note = "root 服务未运行";
-        }
-      } catch (Throwable t) { note = String.valueOf(t); }
-      if (outFile == null) {
-        try {
-          File txt = new File(getFilesDir(), "noh_log_" + stamp + ".txt");
-          StringBuilder sb = new StringBuilder();
-          sb.append("=== NOH Root 日志（文本兜底）===\n");
-          sb.append("时间: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(new java.util.Date())).append("\n");
-          sb.append("设备: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n");
-          sb.append("系统: Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
-          sb.append("App: 3.9 (12)\n");
-          sb.append("root 状态: ").append(rooted ? "已Root (" + activeMode + ")" : "未Root").append("\n");
-          sb.append("采集备注: ").append(note.length() == 0 ? "root 日志采集失败" : note).append("\n\n");
-          sb.append("===== 运行日志 =====\n").append(uiSnap).append("\n");
-          String agent = readFile(new File(getFilesDir(), "noh_agent.log"));
-          if (agent.length() > 0) sb.append("\n===== noh_agent.log =====\n").append(trimLog(agent)).append("\n");
-          FileOutputStream fo = new FileOutputStream(txt);
-          fo.write(sb.toString().getBytes("UTF-8"));
-          fo.close();
-          outFile = txt;
-          mime = "text/plain";
-        } catch (Throwable t) { note = note + " / " + t; }
-      }
-      final File f = outFile;
-      final String fm = mime;
-      final String fe = note;
-      uiPost(new Runnable() { public void run() {
-        exporting = false;
-        exportBtn.setEnabled(true);
-        exportBtn.setAlpha(1.0f);
-        exportBtn.setText("导出日志");
-        if (f == null || !f.exists()) {
-          Toast.makeText(MainActivity.this, "日志收集失败: " + fe, Toast.LENGTH_LONG).show();
-          return;
-        }
-        pendingExportFile = f;
-        pendingExportMime = fm;
-        Intent it = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        it.addCategory(Intent.CATEGORY_OPENABLE);
-        it.setType(fm);
-        it.putExtra(Intent.EXTRA_TITLE, f.getName());
-        try {
-          startActivityForResult(it, REQ_EXPORT);
-        } catch (Throwable t) {
-          Toast.makeText(MainActivity.this, "无法打开文件管理器: " + t, Toast.LENGTH_LONG).show();
-        }
-      }});
-    }}).start();
-  }
-
-  void toggleHeaderDetail() {
-    detailOpen = !detailOpen;
-    if (detailOpen) {
-      headerDetail.removeAllViews();
-      fillHeaderDetail();
-      headerChevron.setText("收起 ▴");
-      headerDetail.setVisibility(View.VISIBLE);
-    } else {
-      headerChevron.setText("详情 ▾");
-      headerDetail.setVisibility(View.GONE);
-    }
-  }
-
-  void addDetailRow(String label, String value) {
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setPadding(0, dp(3), 0, dp(3));
-    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    headerDetail.addView(row, rlp);
-
-    TextView l = new TextView(this);
-    l.setText(label);
-    l.setTextColor(C_MUTED);
-    l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-    row.addView(l, new LinearLayout.LayoutParams(dp(50), ViewGroup.LayoutParams.WRAP_CONTENT));
-
-    TextView v = new TextView(this);
-    v.setText(value == null ? "未知" : value);
-    v.setTextColor(C_TEXT);
-    v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-    v.setTextIsSelectable(true);
-    row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-  }
-
-  void fillHeaderDetail() {
-    String mfr = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER;
-    String model = Build.MODEL == null ? "未知" : Build.MODEL;
-    String dev = Build.DEVICE == null ? "" : Build.DEVICE;
-    String modelLine = model + (dev.length() > 0 && !dev.equals(model) ? "（" + dev + "）" : "")
-        + (mfr.length() > 0 ? " · " + mfr : "");
-    String sysLine = emuiShort() + " · Android " + Build.VERSION.RELEASE + " · SDK " + Build.VERSION.SDK_INT;
-    String patch = Build.VERSION.SECURITY_PATCH == null ? "未知" : Build.VERSION.SECURITY_PATCH;
-    String disp = Build.DISPLAY == null ? "未知" : Build.DISPLAY;
-    if (disp.startsWith(model + " ")) disp = disp.substring(model.length() + 1);
-
-    addDetailRow("机型", modelLine);
-    addDetailRow("系统", sysLine);
-    addDetailRow("版本", disp + " · 补丁 " + patch);
-    addDetailRow("内核", kernelFullText());
-  }
-
-  void selectMode(String mode) {
-    if (busy || rooted) return;
-    if (mode.equals(selectedMode)) return;
-    if (MODE_MAGISK.equals(mode)) {
-      showMagiskWarning();
-      return;
-    }
-    applySelection(mode);
-  }
-
-  void applySelection(String mode) {
-    selectedMode = mode;
-    getSharedPreferences("noh", MODE_PRIVATE).edit().putString("mode", selectedMode).apply();
-    applyModeStyle();
-  }
-
-  void showMagiskWarning() {
-    new AlertDialog.Builder(this)
-        .setTitle("建议使用 KernelSU 模式")
-        .setMessage(MAGISK_WARN_TEXT)
-        .setNegativeButton("改用 KernelSU", new DialogInterface.OnClickListener() {
-          public void onClick(DialogInterface d, int w) { applySelection(MODE_KSU); }
-        })
-        .setPositiveButton("坚持使用 Magisk", new DialogInterface.OnClickListener() {
-          public void onClick(DialogInterface d, int w) { applySelection(MODE_MAGISK); }
-        })
-        .show();
-  }
-
-  void applyModeStyle() {
-    final boolean mag = MODE_MAGISK.equals(selectedMode);
-    final boolean ksu = !mag;
-
-    cardMagisk.check.setVisibility(mag ? View.VISIBLE : View.INVISIBLE);
-    cardKsu.check.setVisibility(ksu ? View.VISIBLE : View.INVISIBLE);
-    cardMagisk.root.setBackground(ripple(roundRect(
-        mag ? C_CARD_SEL_M : C_CARD, 20, mag ? C_MAGISK : C_STROKE, mag ? 1.8f : 1.0f), 0x1F000000));
-    cardKsu.root.setBackground(ripple(roundRect(
-        ksu ? C_CARD_SEL_K : C_CARD, 20, ksu ? C_KSU : C_STROKE, ksu ? 1.8f : 1.0f), 0x1F000000));
-    float unlockAlpha = (busy || rooted) ? 0.55f : 1.0f;
-    cardMagisk.root.setAlpha(unlockAlpha);
-    cardKsu.root.setAlpha(unlockAlpha);
-
-    if (rooted) {
-      // 已 Root 时顶部状态卡已显示「已 Root · X 模式 ✓」，隐藏下方重复的启动按钮
-      btnStart.setVisibility(View.GONE);
-      btnStart.setEnabled(false);
-    } else if (busy) {
-      btnStart.setVisibility(View.VISIBLE);
-      btnStart.setText("正在执行，请稍候…");
-      btnStart.setEnabled(false);
-      btnStart.setAlpha(0.75f);
-      int ac = modeAccent(selectedMode);
-      btnStart.setBackground(gradient(blendColor(ac), blendColor(ac), 26));
-    } else {
-      btnStart.setVisibility(View.VISIBLE);
-      btnStart.setText("一键启动 " + modeLabel(selectedMode) + " 模式");
-      btnStart.setEnabled(true);
-      btnStart.setAlpha(1.0f);
-      if (mag) btnStart.setBackground(ripple(gradient(0xFF1E9E62, C_MAGISK, 26), 0x44FFFFFF));
-      else btnStart.setBackground(ripple(gradient(0xFF3E6FE0, C_KSU, 26), 0x44FFFFFF));
-    }
-  }
-
-  void refreshState() {
-    new Thread(new Runnable() { public void run() {
-      final boolean up = probeSocket();
-      String mode = "";
-      boolean magiskSuReady = false;
-      if (up) {
-        try {
-          String m = rootCmd("cat /proc/modules 2>/dev/null | grep -c kernelsu_noh");
-          if (m != null && m.trim().startsWith("1")) mode = MODE_KSU;
-          else mode = MODE_MAGISK;
-          if (MODE_MAGISK.equals(mode)) {
-            try {
-              String sv = rootCmd("/system/bin/su -v 2>&1");
-              if (sv != null && sv.contains("NOH-Magisk")) magiskSuReady = true;
-            } catch (Throwable t2) { }
-          }
-        } catch (Throwable t) { mode = MODE_MAGISK; }
-      }
-      final String fm = mode;
-      final boolean fSuReady = magiskSuReady;
-      uiPost(new Runnable() { public void run() {
-        if (up) {
-          rooted = true;
-          activeMode = fm;
-          if (!fm.equals(selectedMode)) {
-            selectedMode = fm;
-            getSharedPreferences("noh", MODE_PRIVATE).edit().putString("mode", selectedMode).apply();
-          }
-          int ac = modeAccent(fm);
-          setStatus("已 Root · " + modeLabel(fm) + " 模式 ✓",
-              MODE_KSU.equals(fm) ? "内核模块 kernelsu_noh 已加载 · 命令服务在线"
-                                 : (fSuReady ? "全局 su 与 overlayfs 已就绪 · 命令服务在线"
-                                             : "命令服务在线（未检测到 /system/bin/su overlay，可重新启动 Magisk 模式）"),
-              ac, true);
-          cardMagisk.root.setClickable(false);
-          cardKsu.root.setClickable(false);
-          applyModeStyle();
-          cmdCard.setVisibility(View.VISIBLE);
-          btnReboot.setVisibility(View.VISIBLE);
-          btnSoftReboot.setVisibility(MODE_KSU.equals(fm) ? View.VISIBLE : View.GONE);
-          btnManager.setVisibility(MODE_KSU.equals(fm) ? View.VISIBLE : View.GONE);
-          if (!announced) {
-            announced = true;
-            appendLog("[已检测到本次开机已激活 " + modeLabel(fm) + " 模式]\n");
-          }
-        } else {
-          rooted = false;
-          activeMode = "";
-          setStatus("未 Root", "推荐 KernelSU 模式，点击按钮开始 · 重启后自动恢复原样", C_MUTED, false);
-          cardMagisk.root.setClickable(true);
-          cardKsu.root.setClickable(true);
-          applyModeStyle();
-          cmdCard.setVisibility(View.GONE);
-          btnReboot.setVisibility(View.GONE);
-          btnSoftReboot.setVisibility(View.GONE);
-          btnManager.setVisibility(View.GONE);
-        }
-      }});
-    }}).start();
-  }
-
-  void confirmSoftReboot() {
-    new AlertDialog.Builder(this)
-        .setTitle("软重启？")
-        .setMessage("仅重启安卓系统界面（zygote）并重新加载 /data/adb/modules 里的 KernelSU 模块：\n"
-            + "• 新安装/更新的模块会生效（Zygisk Next、LSPosed、Device Faker 等）\n"
-            + "• 内核模块 kernelsu_noh 与 root 服务保留，不需要重新触发利用链\n"
-            + "• 期间本 App 会被系统关闭，完成后重新打开即可")
-        .setNegativeButton("取消", null)
-        .setPositiveButton("软重启", new DialogInterface.OnClickListener() {
-          public void onClick(DialogInterface d, int w) {
-            setStatus("正在软重启...", "重新加载模块并重启系统界面，请稍候", C_WARN, false);
-            new Thread(new Runnable() { public void run() {
-              try {
-                File dir = getFilesDir();
-                File modSh = new File(dir, "noh_ksu_modules.sh");
-                copyAsset("noh_ksu_modules.sh", modSh, true);
-                String cmd = "( sh " + shellQuote(modSh.getAbsolutePath())
-                    + " </dev/null >/data/local/tmp/.ksumod.out 2>&1 ) </dev/null >/dev/null 2>&1 & echo SOFT_REBOOT_SCHEDULED";
-                final String out = rootCmd(cmd);
-                uiPost(new Runnable() { public void run() {
-                  Toast.makeText(MainActivity.this, "正在软重启系统界面，完成后请重新打开本 App", Toast.LENGTH_LONG).show();
-                  appendLog("[软重启] 已调度模块重新加载 + zygote 重启（" + out.trim() + "）；App 会被系统关闭，请稍后重新打开。\n");
-                }});
-              } catch (Throwable t) {
-                uiPost(new Runnable() { public void run() {
-                  Toast.makeText(MainActivity.this, "软重启失败: " + t, Toast.LENGTH_SHORT).show();
-                }});
-              }
-            }}).start();
-          }
-        })
-        .show();
-  }
-
-  void confirmReboot() {
-    new AlertDialog.Builder(this)
-        .setTitle("重启手机？")
-        .setMessage("重启后会清除本次的临时 root，可重新选择 KernelSU（推荐）或 Magisk 模式。")
-        .setNegativeButton("取消", null)
-        .setPositiveButton("重启", new DialogInterface.OnClickListener() {
-          public void onClick(DialogInterface d, int w) {
-            new Thread(new Runnable() { public void run() {
-              try {
-                rootCmd("reboot");
-              } catch (Throwable t) {
-                uiPost(new Runnable() { public void run() {
-                  Toast.makeText(MainActivity.this, "重启失败: " + t, Toast.LENGTH_SHORT).show();
-                }});
-              }
-            }}).start();
-            setStatus("正在重启手机...", "请稍候，约 40-60 秒后恢复", C_RED, false);
-          }
-        })
-        .show();
-  }
-
-  void openManager() {
-    try {
-      Intent it = getPackageManager().getLaunchIntentForPackage("me.weishu.kernelsu");
-      if (it == null) {
-        Toast.makeText(this, "未安装 KernelSU 管理器", Toast.LENGTH_SHORT).show();
-        return;
-      }
-      it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-      startActivity(it);
-    } catch (Throwable t) {
-      Toast.makeText(this, "打开失败: " + t, Toast.LENGTH_SHORT).show();
-    }
-  }
-
-  void runCommand(final String cmd) {
-    final String c = cmd == null ? "" : cmd.trim();
-    if (c.length() == 0) return;
-    commandBusy = true;
-    appendLog("\n$ " + c + "\n");
-    new Thread(new Runnable() { public void run() {
-      try {
-        String r = rootCmd(c);
-        appendLog(r + "\n");
-      } catch (Throwable t) {
-        appendLog("[执行失败] " + t + "\n（请确认 root 服务仍在运行）\n");
-      }
-      commandBusy = false;
-    }}).start();
-  }
-
-  void startSelectedMode() {
-    if (busy || rooted) return;
-    busy = true;
-    final String mode = selectedMode;
-    final boolean ksu = MODE_KSU.equals(mode);
-    final int accent = modeAccent(mode);
-
-    setLog("");
-    appendLog("=== 准备启动 " + modeLabel(mode) + " 模式 ===\n");
-    applyModeStyle();
-    setStatus("准备中...", "正在复制程序与资源", C_MUTED, false);
-
-    new Thread(new Runnable() { public void run() {
-      String failReason = null;
-      boolean needZygoteRestart = false;
-      try {
-        File dir = getFilesDir();
-        File agent = new File(dir, "noh_agent");
-        copyAsset("noh_agent", agent, true);
-        File logf = new File(dir, "noh_agent.log");
-        if (logf.exists()) logf.delete();
-
-        ProcessBuilder pb = new ProcessBuilder(agent.getAbsolutePath(), logf.getAbsolutePath());
-        pb.redirectErrorStream(true);
-        pb.environment().put("NOH_APP", "1");
-        File ko = null, cert = null;
-        if (ksu) {
-          ko = new File(dir, "kernelsu_noh.ko");
-          cert = new File(dir, "ksu_noh_cert.der");
-          copyAsset("kernelsu_noh.ko", ko, false);
-          copyAsset("ksu_noh_cert.der", cert, false);
-          pb.environment().put("NOH_KSU", "1");
-          pb.environment().put("NOH_KSU_KO", ko.getAbsolutePath());
-          pb.environment().put("NOH_KSU_CERT", cert.getAbsolutePath());
-        }
-        Log.i("NOHROOT", "starting agent mode=" + mode + " " + agent.getAbsolutePath());
-        final Process p = pb.start();
-        new Thread(new Runnable() { public void run() {
-          try {
-            InputStream in = p.getInputStream();
-            byte[] b = new byte[4096];
-            while (in.read(b) >= 0) { }
-          } catch (Throwable t) { }
-        }}).start();
-
-        boolean ok = false;
-        String lastStage = "";
-        long lastLen = -1;
-        long t0 = System.currentTimeMillis();
-        while (System.currentTimeMillis() - t0 < 180000) {
-          Thread.sleep(1200);
-          String log = readFile(logf);
-          if (log.length() != lastLen) {
-            lastLen = log.length();
-            final String snap = trimLog(log);
-            uiPost(new Runnable() { public void run() { setLog(snap); }});
-          }
-          String st = null;
-          if (log.contains("leaked mm_struct")) st = "已泄漏内核地址";
-          if (log.contains("HIJACKED")) st = "已拿到内核读写";
-          if (log.contains("PERM_ARMED")) st = "SELinux 已放行";
-          if (ksu && log.contains("NOH_KSU_LOADED")) st = "KernelSU 模块已加载";
-          if (log.contains("NOH_ROOT_READY")) {
-            if (ksu) {
-              if (log.contains("NOH_KSU_LOADED")) { ok = true; break; }
-              failReason = "KernelSU 模块加载失败（见日志 ksu: 行）";
-              break;
-            } else {
-              ok = true;
-              break;
-            }
-          }
-          if (ksu && log.contains("NOH_KSU_LOAD_FAIL")) {
-            failReason = "KernelSU 模块加载失败（NOH_KSU_LOAD_FAIL）";
-            break;
-          }
-          if (log.contains("KASLR slide leak failed") || log.contains("prepare_kernel_page failed")
-              || log.contains("stage5 FAIL") || log.contains("stage5 end")) {
-            failReason = "利用链未命中";
-            break;
-          }
-          if (!p.isAlive() && log.length() > 0) {
-            failReason = "agent 进程已退出";
-            break;
-          }
-          if (st != null && !st.equals(lastStage)) {
-            lastStage = st;
-            setStatus("运行中...", st, accent, false);
-          }
-        }
-
-        if (!ok) {
-          final String fr = failReason == null ? "本次未成功（没命中会重启手机，等它回来后重试）" : failReason;
-          uiPost(new Runnable() { public void run() {
-            setStatus("未成功", fr, C_RED, false);
-            appendLog("\n[失败] " + fr + "\n");
-            busy = false;
-            applyModeStyle();
-          }});
-          return;
-        }
-
-        boolean up = false;
-        for (int i = 0; i < 30; i++) {
-          if (probeSocket()) { up = true; break; }
-          Thread.sleep(500);
-        }
-        if (!up) {
-          uiPost(new Runnable() { public void run() {
-            setStatus("root 服务未就绪", "可再试一次；若手机重启了，回来后重新打开 App", C_RED, false);
-            busy = false;
-            applyModeStyle();
-          }});
-          return;
-        }
-
-        uiPost(new Runnable() { public void run() {
-          setStatus("正在部署...", ksu ? "部署 /data/adb 与 KernelSU 管理器" : "部署 su 与 Magisk overlay", accent, false);
-        }});
-
-        File nohsu = new File(dir, "nohsu");
-        copyAsset("nohsu", nohsu, true);
-        // 通用：/data/local/tmp 兼容入口
-        String common = "cp " + nohsu.getAbsolutePath() + " /data/local/tmp/nohsu; chmod 755 /data/local/tmp/nohsu; "
-            + "ln -sf nohsu /data/local/tmp/su; chmod 0777 /data/local/tmp;";
-        rootCmd(common);
-
-        final StringBuilder deployLog = new StringBuilder();
-        boolean deployOk = true;
-
-        if (!ksu) {
-          File mm = new File(dir, "magisk_mount");
-          copyAsset("magisk_mount", mm, true);
-          String cmd = "cp " + mm.getAbsolutePath() + " /data/local/tmp/magisk_mount; chmod 755 /data/local/tmp/magisk_mount; "
-              + "/data/local/tmp/magisk_mount /data/local/tmp/nohsu; echo DEPLOY_OK";
-          String r = rootCmd(cmd);
-          deployLog.append("[部署 Magisk su]\n").append(r).append("\n");
-          if (r == null || !r.contains("DEPLOY_OK")) deployOk = false;
-        } else {
-          File ksuSu = new File(dir, "ksu_su");
-          File ksud = new File(dir, "ksud");
-          copyAsset("ksu_su", ksuSu, true);
-          copyAsset("ksud", ksud, true);
-          File modSh = new File(dir, "noh_ksu_modules.sh");
-          copyAsset("noh_ksu_modules.sh", modSh, true);
-          String dep = "mkdir -p /data/adb /data/adb/ksu /data/adb/ksu/bin /data/adb/ksu/profile/templates /data/adb/modules; "
-              + "cp " + ksuSu.getAbsolutePath() + " /data/adb/su; "
-              + "cp " + ksuSu.getAbsolutePath() + " /data/adb/ksu/bin/su; "
-              + "cp " + ksud.getAbsolutePath() + " /data/adb/ksu/bin/ksud; "
-              + "chown 0:0 /data/adb /data/adb/su /data/adb/ksu /data/adb/ksu/bin /data/adb/ksu/bin/su /data/adb/ksu/bin/ksud 2>/dev/null; "
-              + "chmod 0711 /data/adb; chmod 0700 /data/adb/ksu; "
-              + "chmod 0755 /data/adb/ksu/bin /data/adb/su /data/adb/ksu/bin/su /data/adb/ksu/bin/ksud; "
-              + "ln -sf /data/adb/ksu/bin/ksud /data/adb/ksud; "
-              + "chcon u:object_r:system_file:s0 /data/adb /data/adb/su /data/adb/ksu /data/adb/ksu/bin /data/adb/ksu/bin/su /data/adb/ksu/bin/ksud 2>/dev/null; "
-              + "echo DEPLOY_OK";
-          String r = rootCmd(dep);
-          deployLog.append("[部署 KernelSU /data/adb]\n").append(r).append("\n");
-          if (r == null || !r.contains("DEPLOY_OK")) deployOk = false;
-
-          // 重新激活 /data/adb/modules 里的 KernelSU 模块（App 模式下不重启 zygote）
-          String modOut = rootCmd("NOH_NO_ZYGOTE=1 sh " + shellQuote(modSh.getAbsolutePath())
-              + " </dev/null >/data/local/tmp/.ksumod.out 2>&1; cat /data/local/tmp/.ksumod.out; rm -f /data/local/tmp/.ksumod.out");
-          deployLog.append("[KernelSU 模块激活]\n").append(modOut).append("\n");
-          if (modOut != null && modOut.contains("NEED_ZYGOTE_RESTART=1")) needZygoteRestart = true;
-
-          // 安装 KernelSU 管理器（已打补丁的 32302 APK，静默 pm install）
-          File apk = new File(dir, "KernelSU_manager.apk");
-          copyAsset("KernelSU_manager.apk", apk, false);
-          String prep = "cp " + apk.getAbsolutePath() + " /data/local/tmp/KernelSU_manager.apk; chmod 644 /data/local/tmp/KernelSU_manager.apk;";
-          rootCmd("sh -c " + shellQuote(prep));
-          String inst = rootCmd("pm install -r /data/local/tmp/KernelSU_manager.apk 2>&1");
-          if (inst == null || !inst.contains("Success")) {
-            rootCmd("pm uninstall me.weishu.kernelsu 2>&1");
-            inst = rootCmd("pm install -r /data/local/tmp/KernelSU_manager.apk 2>&1");
-          }
-          deployLog.append("[安装 KernelSU 管理器]\n").append(inst).append("\n");
-
-          String ver = rootCmd("cat /proc/modules | grep kernelsu_noh; /data/adb/su -v; /data/adb/ksu/bin/ksud --version 2>&1");
-          deployLog.append("[KernelSU 自检]\n").append(ver).append("\n");
-          boolean ksuOk = ver != null && ver.contains("kernelsu_noh");
-          if (!ksuOk) deployOk = false;
-        }
-
-        final boolean fOk = deployOk;
-        final String fLog = deployLog.toString();
-        final String fMode = mode;
-        uiPost(new Runnable() { public void run() {
-          appendLog("\n" + fLog);
-          if (fOk) {
-            rooted = true;
-            activeMode = fMode;
-            int ac = modeAccent(fMode);
-            setStatus("已 Root · " + modeLabel(fMode) + " 模式 ✓",
-                MODE_KSU.equals(fMode) ? "内核模块 kernelsu_noh 已加载 · 命令服务在线"
-                                       : "全局 su 与 overlayfs 已就绪 · 命令服务在线",
-                ac, true);
-            cardMagisk.root.setClickable(false);
-            cardKsu.root.setClickable(false);
-            cmdCard.setVisibility(View.VISIBLE);
-            btnReboot.setVisibility(View.VISIBLE);
-            btnSoftReboot.setVisibility(MODE_KSU.equals(fMode) ? View.VISIBLE : View.GONE);
-            btnManager.setVisibility(MODE_KSU.equals(fMode) ? View.VISIBLE : View.GONE);
-            appendLog("[完成] " + modeLabel(fMode) + " 模式已就绪，可在上方执行 root 命令。\n");
-          } else {
-            setStatus("部署未完成", "root 服务在线但部署步骤有失败，详见日志", C_RED, false);
-          }
-          busy = false;
-          applyModeStyle();
-        }});
-        if (fOk && needZygoteRestart) {
-          Thread.sleep(1200);
-          uiPost(new Runnable() { public void run() {
-            Toast.makeText(MainActivity.this,
-                "正在重启系统界面以激活 Zygisk Next/LSPosed，完成后请重新打开本 App",
-                Toast.LENGTH_LONG).show();
-            appendLog("[提示] 正在重启系统界面（zygote）以激活 Zygisk/模块；完成后请重新打开本 App。\n");
-          }});
-          Thread.sleep(1800);
-          rootCmd("(sleep 2; setprop ctl.restart zygote) </dev/null >/dev/null 2>&1 & echo RESTART_SCHEDULED");
-        }
-      } catch (Throwable t) {
-        final String msg = String.valueOf(t);
-        uiPost(new Runnable() { public void run() {
-          setStatus("出错", msg, C_RED, false);
-          appendLog("\n[错误] " + msg + "\n");
-          busy = false;
-          applyModeStyle();
-        }});
-      }
-    }}).start();
-  }
-
-  static String shellQuote(String s) {
-    return "'" + s.replace("'", "'\\''") + "'";
-  }
-
-  @Override protected void onActivityResult(int req, int res, Intent data) {
-    super.onActivityResult(req, res, data);
-    if (req != REQ_EXPORT) return;
-    if (res != RESULT_OK || data == null || data.getData() == null || pendingExportFile == null) {
-      Toast.makeText(this, "已取消导出", Toast.LENGTH_SHORT).show();
-      return;
-    }
-    final Uri uri = data.getData();
-    final File f = pendingExportFile;
-    new Thread(new Runnable() { public void run() {
-      boolean ok = false;
-      String msg = "";
-      try {
-        InputStream in = new java.io.FileInputStream(f);
-        OutputStream out = getContentResolver().openOutputStream(uri);
-        if (out == null) throw new Exception("无法写入所选位置");
-        byte[] buf = new byte[65536];
-        int n;
-        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-        out.flush();
-        out.close();
-        in.close();
-        ok = true;
-      } catch (Throwable t) { msg = String.valueOf(t); }
-      final boolean fok = ok;
-      final String fmsg = msg;
-      uiPost(new Runnable() { public void run() {
-        if (fok) {
-          Toast.makeText(MainActivity.this, "日志已导出：" + f.getName(), Toast.LENGTH_LONG).show();
-          appendLog("[导出] 日志已导出到所选位置：" + f.getName() + "\n");
-        } else {
-          Toast.makeText(MainActivity.this, "导出失败: " + fmsg, Toast.LENGTH_LONG).show();
-        }
-      }});
-    }}).start();
-  }
-
-  @Override protected void onResume() {
-    super.onResume();
-    if (!busy) refreshState();
   }
 }

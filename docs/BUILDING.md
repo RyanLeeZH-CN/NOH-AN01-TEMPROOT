@@ -36,7 +36,7 @@ BUILD_TOOLS="/d/ProgramData/AndroidStudio/build-tools/36.0.0" \
 bash build.sh
 ```
 
-执行 `build.sh` 时会自动从 `../probe` 与 `../ksu` 收集运行期资产（包括 `stage5`、`nohsu`、`magisk_mount`、`kernelsu_noh.ko`、`ksu_noh_cert.der`、`su`、`ksud`、`KernelSU_manager.apk`、`noh_ksu_modules.sh` 及 `noh_softreboot_log.sh`）写入临时 `assets/` 目录，随后编译 `MainActivity.java`、打包 `res/` 资源并签名生成 `NOH-Root.apk`。若更新了 `AndroidManifest.xml` 中的 `versionCode` 或 `versionName`，请同步修订根目录 `README.md` 与 `CHANGELOG.md`。
+执行 `build.sh` 时会自动从 `../probe` 与 `../ksu` 收集运行期资产（包括 `stage5`、`nohsu`、`magisk_mount`、`kernelsu_noh.ko`、`ksu_noh_cert.der`、`su`、`ksud`、`KernelSU_manager.apk`、`noh_ksu_modules.sh` 及 `noh_softreboot_log.sh`）写入临时 `assets/` 目录，随后编译 `MainActivity.java`、打包 `res/` 资源并签名生成 `KirinSU.apk`。若更新了 `AndroidManifest.xml` 中的 `versionCode` 或 `versionName`，请同步修订根目录 `README.md` 与 `CHANGELOG.md`。
 
 ## 3. KernelSU 内核模块（`kit/ksu/src/`）
 
@@ -72,10 +72,10 @@ bash build_ksu.sh
 在仓库根目录执行以下命令可在 `dist/` 下构建完整的 Release 资产：
 
 ```bash
-python3 tools/make_release_zip.py --tag v3.9.3 --out dist
+python3 tools/make_release_zip.py --tag v4.0.0 --out dist
 ```
 
-输出文件包括 `NOH-AN01-Kit-v3.9.3.zip`、`NOH-AN01-Kit-v3.9.3.tar.gz`、`NOH-Root-v3.9.3.apk`、`SHA256SUMS.txt` 与 `RELEASE_NOTES.md`。推送 `v*` 标签时，GitHub Actions 工作流 `.github/workflows/release.yml` 将调用同一脚本自动创建版本发布（需开启仓库工作流的 `Contents: Read and write` 权限）。
+输出文件包括 `NOH-AN01-Kit-v4.0.0.zip`、`NOH-AN01-Kit-v4.0.0.tar.gz`、`KirinSU-v4.0.0.apk`、`SHA256SUMS.txt` 与 `RELEASE_NOTES.md`。推送 `v*` 标签时，GitHub Actions 工作流 `.github/workflows/release.yml` 将调用同一脚本自动创建版本发布（需开启仓库工作流的 `Contents: Read and write` 权限）。
 
 ## 6. 仓库完整性校验
 

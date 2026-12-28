@@ -44,16 +44,23 @@ jobs:
           python3 tools/make_release_zip.py --tag "${{ steps.ver.outputs.tag }}" --out dist
           cat dist/SHA256SUMS.txt
 
+      - name: Remove legacy renamed APK asset if present
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete-asset "${{ steps.ver.outputs.tag }}" "NOH-Root-${{ steps.ver.outputs.tag }}.apk" --yes || true
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: NOH-AN01-TempRoot ${{ steps.ver.outputs.tag }}
           body_path: dist/RELEASE_NOTES.md
           prerelease: false
           files: |
             dist/NOH-AN01-Kit-*.zip
             dist/NOH-AN01-Kit-*.tar.gz
-            dist/NOH-Root-*.apk
+            dist/KirinSU-*.apk
             dist/RELEASE_NOTES.md
             dist/SHA256SUMS.txt

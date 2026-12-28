@@ -12,7 +12,7 @@
 
 | 交付形态 | 入口路径 | 职责说明 |
 |---|---|---|
-| Android 客户端（推荐） | `kit/NOH-Root.apk` | 内嵌运行期所需全部二进制与脚本资产，提供图形化一键激活（支持 KernelSU 模式与 Magisk 兼容模式） |
+| Android 客户端（推荐） | `kit/KirinSU.apk` | 内嵌运行期所需全部二进制与脚本资产，提供图形化一键激活（支持 KernelSU 模式与 Magisk 兼容模式） |
 | PC 端调试脚本 | `kit/1-体检.ps1` … `kit/9-收集日志.ps1` | 通过 `adb` 推送并调度 `kit/probe/` 下的分阶段工具，支持环境检查、独立验证与日志采集 |
 | 设备端主控程序 | `kit/probe/stage5`（`stage5.c`） | 串联各阶段执行流程并启动后台守护服务，支持通过环境变量切换运行模式 |
 | KernelSU 运行期资产 | `kit/ksu/` | 包含 `kernelsu_noh.ko`、签名证书、`su`、`ksud`、管理器安装包及模块挂载脚本 |
