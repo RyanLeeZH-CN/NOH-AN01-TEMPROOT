@@ -373,6 +373,7 @@ public class SystemInspector {
       String probe = "echo \"MOD=$(grep -c '^kernelsu_noh ' /proc/modules 2>/dev/null)\";"
           + "echo \"SUV=$(/system/bin/su -v 2>/dev/null | head -1)\";"
           + "echo \"SE=$(getenforce 2>/dev/null)\";"
+          + "echo \"SELMODE=$(cat /data/local/tmp/.noh_selinux_state 2>/dev/null)\";"
           + "echo \"KSUVER=$(/data/adb/ksu/bin/ksud --version 2>/dev/null | head -1)\";"
           + "echo \"LSPD=$(pidof lspd 2>/dev/null | awk '{print $1}')\";"
           + "if [ -d /data/adb/modules/zygisksu ] && [ ! -e /data/adb/modules/zygisksu/disable ]; then "
@@ -399,6 +400,10 @@ public class SystemInspector {
           } else if (ln.startsWith("SE=")) {
             String se = ln.substring(3).trim();
             if (se.length() > 0) snap.selinux = se;
+          } else if (ln.startsWith("SELMODE=")) {
+            String sm = ln.substring(8).trim();
+            if ("Permissive".equalsIgnoreCase(sm)) snap.selinux = "Permissive";
+            else if ("Enforcing".equalsIgnoreCase(sm)) snap.selinux = "Enforcing";
           } else if (ln.startsWith("KSUVER=")) {
             snap.ksudVersion = ln.substring(7).trim();
           } else if (ln.startsWith("LSPD=")) {

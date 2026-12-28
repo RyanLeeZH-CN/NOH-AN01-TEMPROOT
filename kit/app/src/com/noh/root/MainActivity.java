@@ -1330,7 +1330,7 @@ public class MainActivity extends Activity {
 
     addToolRow(toolCard, p, "ic_shield_check",
         tr("SELinux 运行模式切换", "Toggle SELinux Mode"),
-        tr("当前状态：", "Current: ") + envSnap.selinux + tr("（点击切换 Permissive / Enforcing）", " (Tap to toggle Permissive / Enforcing)"),
+        tr("当前状态：", "Current: ") + envSnap.selinux + tr("（点击切换 Permissive / Enforcing；本机内核 getenforce 恒显示 Enforcing）", " (Tap to toggle; kernel getenforce is fixed at Enforcing)"),
         rooted, true, new Runnable() {
           public void run() { toggleSelinuxMode(); }
         });
@@ -2279,13 +2279,32 @@ public class MainActivity extends Activity {
 
   void toggleSelinuxMode() {
     final boolean toEnforcing = "Permissive".equalsIgnoreCase(envSnap.selinux);
-    final String cmd = toEnforcing ? "setenforce 1 && getenforce" : "setenforce 0 && getenforce";
     new Thread(new Runnable() { public void run() {
       try {
-        final String res = SystemInspector.rootCmd(cmd, 6000).trim();
+        String res = "";
+        boolean viaDaemon = false;
+        try {
+          String out = SystemInspector.rootCmd("__NOH_SELINUX_SET__ " + (toEnforcing ? "0" : "1"), 8000).trim();
+          if (out.indexOf("NOH_SELINUX_OK") >= 0) { res = out; viaDaemon = true; }
+        } catch (Throwable ignored) { }
+        if (!viaDaemon) {
+          final String cmd = toEnforcing ? "setenforce 1 && getenforce" : "setenforce 0 && getenforce";
+          final String logRes = SystemInspector.rootCmd(cmd, 6000).trim();
+          final boolean bad = logRes.indexOf("Invalid argument") >= 0 || logRes.length() == 0;
+          ui.post(new Runnable() { public void run() {
+            Toast.makeText(MainActivity.this, "SELinux: " + logRes + (bad ?
+                tr("（内核未启用 SECURITY_SELINUX_DEVELOP，setenforce 不可用）",
+                   " (kernel built without SECURITY_SELINUX_DEVELOP; setenforce unavailable)") : ""),
+                (bad ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT)).show();
+            appendLog("[SELinux] " + cmd + " -> " + logRes + "\n");
+            refreshAll(false);
+          }});
+          return;
+        }
+        final String fres = res;
         ui.post(new Runnable() { public void run() {
-          Toast.makeText(MainActivity.this, "SELinux: " + res, Toast.LENGTH_SHORT).show();
-          appendLog("[SELinux] " + cmd + " -> " + res + "\n");
+          Toast.makeText(MainActivity.this, "SELinux: " + fres, Toast.LENGTH_SHORT).show();
+          appendLog("[SELinux] " + fres + "\n");
           refreshAll(false);
         }});
       } catch (final Throwable t) {

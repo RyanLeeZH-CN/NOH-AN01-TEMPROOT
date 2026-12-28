@@ -106,12 +106,12 @@ def extract_changelog(tag):
         return ""
     txt = open(p, encoding="utf-8").read()
     ver = tag[1:] if tag.startswith("v") else tag
-    m = re.search(r"^## v?%s\b.*?(?=^## |\Z)" % re.escape(ver), txt, re.S | re.M)
+    m = re.search(r"^## v?%s\b[^\n]*\n(.*?)(?=^## |\Z)" % re.escape(ver), txt, re.S | re.M)
     if m:
-        return m.group(0).strip()
-    # fallback: first section
-    m = re.search(r"^## .*?(?=^## |\Z)", txt, re.S | re.M)
-    return m.group(0).strip() if m else ""
+        return m.group(1).strip()
+    # fallback: first section body
+    m = re.search(r"^## [^\n]*\n(.*?)(?=^## |\Z)", txt, re.S | re.M)
+    return m.group(1).strip() if m else ""
 
 
 def main():
@@ -149,20 +149,16 @@ def main():
     apk_out = os.path.join(out, "KirinSU-%s.apk" % tag)
     shutil.copy2(apk_src, apk_out)
 
-    apk_sha = sha256_file(apk_out)
-    notes = extract_changelog(tag) or ("# NOH-AN01-TempRoot " + tag)
+    notes = extract_changelog(tag) or "- 常规问题修复与体验优化。"
     note_path = os.path.join(out, "RELEASE_NOTES.md")
     with open(note_path, "w", encoding="utf-8", newline="\n") as f:
-        f.write("# NOH-AN01-TempRoot %s\n\n" % tag)
-        f.write("- App versionName `%s` (versionCode `%s`)\n" % (vn, vc))
-        f.write("- `KirinSU-%s.apk` sha256: `%s`\n\n" % (tag, apk_sha))
-        f.write("## 安装\n\n")
-        f.write("1. 下载 `NOH-AN01-Kit-%s.zip`（或 `KirinSU-%s.apk`）。\n" % (tag, tag))
-        f.write("2. 安装 `KirinSU.apk`，保持亮屏前台，点「一键激活 KernelSU 模式」（默认推荐）。\n")
-        f.write("3. 详细说明见工具包内 `说明.md` 与仓库 `README.md`。\n\n")
-        f.write("> 仅用于安全研究 / 自有授权设备；临时 root（重启失效），可能导致内核崩溃/自动重启，风险自负。\n\n")
-        f.write("## Changes\n\n")
-        f.write(notes + "\n")
+        f.write("## 更新内容\n\n")
+        f.write(notes + "\n\n")
+        f.write("## 使用说明\n\n")
+        f.write("1. **手机端直接使用（推荐）**：下载并安装 `KirinSU-%s.apk`（若旧版已激活 Root，请**先重启手机**再覆盖安装）。\n" % tag)
+        f.write("2. 打开 **KirinSU** 并保持屏幕常亮在前台，点击 **「一键激活 KernelSU 模式」**，等待约 15–45 秒完成激活。\n")
+        f.write("3. **电脑端脚本工具包（可选）**：如需通过电脑一键执行或收集日志，可下载解压 `NOH-AN01-Kit-%s.zip`（详见包内 `说明.md`）。\n\n" % tag)
+        f.write("> **提示**：仅适用于华为 Mate 40 Pro（`NOH-AN01`，`EMUI 11.0.0.192`）。本工具为临时 Root，重启手机即完全恢复原状；激活过程中偶发自动重启属正常现象，开机后重试即可。文件校验值见附件 `SHA256SUMS.txt`。\n")
 
     files = [base + ".zip", base + ".tar.gz", os.path.basename(apk_out), "RELEASE_NOTES.md"]
     lines = []

@@ -201,6 +201,7 @@ slide 满足 2MB 对齐、`< 128GB`（`kaslr_early_init` @ `_text+0x27e9154`：`
   - 单次命令模式：接收单行指令后派生 `/system/bin/sh -c` 执行，将标准输入/输出/错误绑定至套接字，并在执行结束时追加 `\n__RC=<n>__\n` 返回状态码。
   - 交互会话模式：收到 `!SHELL` 握手标记后切换为双向流转发模式，支持管道与交互式终端。
   - 进程隔离与环境继承：守护进程忽略 `SIGPIPE` 并调用 `setsid()` 脱离控制终端，`stage5` 主进程同样执行 `setsid()` 以隔离客户端或 `adb` 会话生命周期；派生子进程时**完整继承父进程 `environ`**（若仅保留最小 `PATH`/`HOME`，将导致 LSPosed 的 `lspd` 守护进程在 `app_process` 初始化阶段静默退出）。
+  - SELinux 运行模式控制：针对目标内核未开启 `CONFIG_SECURITY_SELINUX_DEVELOP`（`/sys/fs/selinux/enforce` 无写接口、`getenforce` 恒返回 `1`）的限制，守护进程支持内置命令 `__NOH_SELINUX_STATE__` 与 `__NOH_SELINUX_SET__ <0|1>`，通过动态切换 `policydb.permissive_map` 与刷新 `avc_cache` 节点 `AVD_FLAGS_PERMISSIVE` 标志实现 Permissive / Enforcing 往返切换（Enforcing 下仅保留 `shell` 与客户端应用域的 SID 以维持控制套接字连通），并将当前有效模式写入 `/data/local/tmp/.noh_selinux_state`。
 - **命令行客户端（`kit/probe/nohsu`）**：兼容标准 `su` 调用约定（支持 `-c "cmd"`、位置参数、标准输入脚本及交互式 REPL），自动解析并剥离尾部的 `__RC=` 标记作为进程退出码返回。Android 客户端亦通过同一套接字完成命令下发、文件部署、安装包更新以及「重启手机」「软重启」调度。
 
 ### 2.10 Magisk 兼容模式（备选方案）
@@ -249,7 +250,7 @@ kwrite 替换为 session_keyring → `init_module(ko)` → **立即 kwrite 还�
   否则 mount 等 syscall 直接 SIGSYS。`NOH_APP=1` 跳过依赖 setgroups/chmod 的诊断块。
 - **失败分型与自动重试**：客户端在日志检出 `stage5 FAIL` / `stage5 end` 且无不确定状态时，自动重新拉起 `noh_agent`（每次激活最多 3 次尝试，单次超时 120s），避免干净未命中后需要用户手动再点；日志出现 `POISON_SAME_BOOT` 或 `hijack state unconfirmed` 时判定为不可重试，直接提示重启手机。
 - **同 boot 毒守卫**：`stage5` 在 `(hijacked && !restored)` 或 `!safe_exit`（将保活）时把当前 `boot_id` 写入日志同目录的 `.noh_ashmem_fops_poison`（App 为 `files/`，脚本为 `/data/local/tmp/`）；下次启动若 `boot_id` 相同则立即输出 `POISON_SAME_BOOT` + `stage5 FAIL` + `stage5 end` 并返回 12，不触碰内核（重启后 `boot_id` 变化自动失效）。
-- **界面与交互实现**：采用 Material Design 3（KirinSU v4.1.0，支持跟随系统/浅色/深色与 4 套 Material You 种子色）、中英双语实时切换、可左右滑动切换的四页签底部导航（主页 / 模块 / 终端 / 设备）、M3 动效与顶栏不定长加载条、目标机型/EMUI/内核一致性自动检查与告警、顶栏「关于 / 语言 / 电源（未 Root 置灰）」控制项、KernelSU 模块开关与实用工具箱、终端快捷命令以及诊断归档导出（激活态调用 `noh_softreboot_log.sh` 生成 `.tgz` 并通过 SAF 保存，未激活态回退导出纯文本）。界面运行日志同步写入 `files/noh_ui.log`（超过 400 KB 自动滚动截断）。
+- **界面与交互实现**：采用 Material Design 3（KirinSU v4.2.0，支持跟随系统/浅色/深色与 4 套 Material You 种子色）、中英双语实时切换、可左右滑动切换的四页签底部导航（主页 / 模块 / 终端 / 设备）、M3 动效与顶栏不定长加载条、目标机型/EMUI/内核一致性自动检查与告警、顶栏「关于 / 语言 / 电源（未 Root 置灰）」控制项、KernelSU 模块开关与实用工具箱、终端快捷命令以及诊断归档导出（激活态调用 `noh_softreboot_log.sh` 生成 `.tgz` 并通过 SAF 保存，未激活态回退导出纯文本）。界面运行日志同步写入 `files/noh_ui.log`（超过 400 KB 自动滚动截断）。
 - **生命周期注意事项**：激活后严禁强行停止客户端或终止代理进程；升级客户端 APK 须在冷启动未激活状态下执行，否则覆盖安装时系统终止应用进程将连带引发设备重启。
 
 ### 2.13 诊断日志归档（`noh_softreboot_log.sh` / `9-收集日志.ps1`）

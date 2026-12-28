@@ -7,7 +7,7 @@
 ![Platform](https://img.shields.io/badge/platform-Android%2010%20(EMUI%2011)-blue)
 ![Device](https://img.shields.io/badge/device-HUAWEI%20NOH--AN01-cf0a2c)
 ![Kernel](https://img.shields.io/badge/kernel-4.14.116-orange)
-![App](https://img.shields.io/badge/app-v4.1.0-success)
+![App](https://img.shields.io/badge/app-v4.2.0-success)
 ![Author](https://img.shields.io/badge/author-CoolApk%40HuyaObserver-395ba9)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
@@ -20,7 +20,7 @@
 
 | 模块 | 说明 |
 |---|---|
-| **Android 客户端（推荐）** | `KirinSU.apk`（**KirinSU** v4.1.0，Material Design 3），支持脱离 PC 独立运行。内置中英双语实时切换、可左右滑动切换的四页签界面（主页/模块/终端/设备）与 M3 滑动/弹出/加载动效、深浅色与 4 套 Material You 色板、目标系统与内核版本一致性检查告警、5 步提权进度追踪、干净未命中自动重试（最多 3 次）与同开机周期毒守卫（`POISON_SAME_BOOT`）、KernelSU 模块开关、实用工具箱、快捷命令终端、诊断日志导出与顶栏「关于 / 语言 / 电源」控制。 |
+| **Android 客户端（推荐）** | `KirinSU.apk`（**KirinSU** v4.2.0，Material Design 3），支持脱离 PC 独立运行。内置中英双语实时切换、可左右滑动切换的四页签界面（主页/模块/终端/设备）与 M3 滑动/弹出/加载动效、深浅色与 4 套 Material You 色板、目标系统与内核版本一致性检查告警、5 步提权进度追踪、干净未命中自动重试（最多 3 次）与同开机周期毒守卫（`POISON_SAME_BOOT`）、KernelSU 模块开关、实用工具箱、快捷命令终端、诊断日志导出与顶栏「关于 / 语言 / 电源」控制。 |
 | **KernelSU 模式** | 加载针对本机内核配置编译的 `kernelsu_noh.ko`（兼容 CFI、`MODVERSIONS` 与模块签名校验），配合 KernelSU Manager v3.1.0（32302 兼容构建）提供完整的超级用户授权与模块管理；支持 `.allowlist` 跨重启持久化、模块自动挂载激活（LSPosed / Zygisk Next）以及保留内核态状态的软重启。 |
 | **Magisk 兼容模式** | 基于后台守护进程（Unix 域套接字）与 `overlayfs` 提供全局 `/system/bin/su` 及 `/data/adb` 目录结构。该模式不包含内核态模块机制，仅作为备选方案。 |
 | **PC 端调试脚本** | `kit/1-体检.ps1` 至 `kit/9-收集日志.ps1`，基于 ADB 完成环境检查、分阶段验证、模式部署、远程命令执行与故障日志拉取。 |
@@ -74,7 +74,7 @@ NOH-AN01-TempRoot/
 ├─ kit/                          # 发布包主体目录
 │  ├─ 1-体检.ps1 … 9-收集日志.ps1
 │  ├─ 说明.md                    # 详细使用手册与故障排查索引
-│  ├─ KirinSU.apk                # KirinSU Android 客户端预编译包（v4.1.0, versionCode 17）
+│  ├─ KirinSU.apk                # KirinSU Android 客户端预编译包（v4.2.0, versionCode 18）
 │  ├─ app/                       # 客户端源码、清单文件、资源及构建脚本
 │  ├─ ksu/                       # KernelSU 运行期资产、激活脚本与 LKM 源码（src/）
 │  ├─ probe/                     # 核心程序与分阶段验证工具源码及二进制文件
@@ -114,6 +114,7 @@ NOH-AN01-TempRoot/
 - **KernelSU Manager 版本说明**：随包分发的管理器为 v3.1.0（32302 兼容构建），与当前模块的 UAPI v6 接口匹配，可正常使用超级用户与模块管理页面。更高版本依赖 UAPI v7，但 **KernelSU 上游自 v3.2.0 之后已停止支持 Android 11 及以下设备**，本机为 Android 10，故 UAPI v7 升级与新版管理器适配**已标记停用、不再考虑**（`kit/ksu/src/patch_kernelsu_manager.py` 仅作历史留档）。
 - **模块 WebUI 渲染要求**：Device Faker 等模块的 WebUI 依赖较新的系统 WebView 组件（如 `com.huawei.webview 12.1.2.326`）；若设备仍停留在出厂自带的 Chromium 78（`10.0.0.311`），页面将出现白屏。
 - **持久化目录变更**：启用 KernelSU 模式会将 `/data/adb`、`/data/adb/ksu`、`/data/adb/su` 的权限分别设置为 `0711`、`0700`、`0755`。上述变更保留在 `/data` 分区，不影响 Magisk 兼容模式运行。
+- **SELinux 状态显示说明**：目标内核未启用 `CONFIG_SECURITY_SELINUX_DEVELOP`（`setenforce` 不可用且 `getenforce` 恒返回编译期常量 `Enforcing`）；客户端通过后台守护进程直接切换内核策略表与 AVC 缓存状态（切换至 `Enforcing` 时保留客户端与 Shell 控制通道），实际生效模式以客户端显示或 `/data/local/tmp/.noh_selinux_state` 为准。
 
 更多故障现象与日志检索方法请参阅 [`kit/说明.md`](kit/说明.md)。
 
@@ -126,14 +127,14 @@ GitHub Releases 提供预打包工具集 `NOH-AN01-Kit-<tag>.zip`、`NOH-AN01-Ki
 推送版本标签后由 [`.github/workflows/release.yml`](.github/workflows/release.yml) 自动完成构建发布；本地可通过以下命令生成一致的归档包：
 
 ```bash
-python3 tools/make_release_zip.py --tag v4.1.0 --out dist
+python3 tools/make_release_zip.py --tag v4.2.0 --out dist
 ```
 
-`v4.1.0` 核心构建产物 SHA-256 校验值：
+`v4.2.0` 核心构建产物 SHA-256 校验值：
 
 ```text
-KirinSU.apk               efa273e26111eb82d0a854f91c74d190a3d011f49f3386aef143b1c0dfbf47f4  (11,870,320 B)
-probe/stage5              b4bcc601c1e31dc18825bb0f547c77db26bc0831c387932a563f197fffae65b6
+KirinSU.apk               1c400c235dd58c90c6e71f1848b6830189bb295e0358ebff381b713c9ed0149e  (11,874,416 B)
+probe/stage5              9f88e2c211258a29096a95ff45d780ae850f4d06676fe5cb89723723b17b8dab
 ksu/kernelsu_noh.ko       dea7ccb36696cf3e7e42def830779b196d550ca755e77c12d9e7ac4c1e1edff6
 ksu/noh_ksu_modules.sh    587f2bed35485fdb4fa3401d1738a8fdeac9cad6d3c331b02ede68de976261b2
 ksu/noh_softreboot_log.sh 3717a75f0cce5cd3188ddc7fd3074f7129bbd79dcb31f3a3872093a9ca33b958

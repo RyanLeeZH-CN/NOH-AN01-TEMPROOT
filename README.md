@@ -7,7 +7,7 @@ A non-persistent root research toolkit targeting the Huawei Mate 40 Pro (`NOH-AN
 ![Platform](https://img.shields.io/badge/platform-Android%2010%20(EMUI%2011)-blue)
 ![Device](https://img.shields.io/badge/device-HUAWEI%20NOH--AN01-cf0a2c)
 ![Kernel](https://img.shields.io/badge/kernel-4.14.116-orange)
-![App](https://img.shields.io/badge/app-v4.1.0-success)
+![App](https://img.shields.io/badge/app-v4.2.0-success)
 ![Author](https://img.shields.io/badge/author-CoolApk%40HuyaObserver-395ba9)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
@@ -20,7 +20,7 @@ A non-persistent root research toolkit targeting the Huawei Mate 40 Pro (`NOH-AN
 
 | Component | Description |
 |---|---|
-| **Android Client (Recommended)** | `KirinSU.apk` (**KirinSU** `v4.1.0`, Material Design 3), standalone on-device deployment without a PC. Features bilingual English/Chinese UI switching, swipeable 4-tab navigation (Home / Modules / Terminal / Device) with M3 motion & loading animations, Light/Dark & 4 Material You color palettes, automatic target system/kernel compatibility check with mismatch warnings, live 5-step exploit progress tracking, automatic clean-miss retry (up to 3 attempts) with same-boot poison guard (`POISON_SAME_BOOT`), KernelSU module toggles, Root Toolbox, quick command chips, diagnostic archive export, and top-bar About / Language / Power controls. |
+| **Android Client (Recommended)** | `KirinSU.apk` (**KirinSU** `v4.2.0`, Material Design 3), standalone on-device deployment without a PC. Features bilingual English/Chinese UI switching, swipeable 4-tab navigation (Home / Modules / Terminal / Device) with M3 motion & loading animations, Light/Dark & 4 Material You color palettes, automatic target system/kernel compatibility check with mismatch warnings, live 5-step exploit progress tracking, automatic clean-miss retry (up to 3 attempts) with same-boot poison guard (`POISON_SAME_BOOT`), KernelSU module toggles, Root Toolbox, quick command chips, diagnostic archive export, and top-bar About / Language / Power controls. |
 | **KernelSU Mode** | Loads `kernelsu_noh.ko` compiled against the target `4.14.116` configuration (compatible with Clang CFI, `MODVERSIONS`, and `MODULE_SIG_FORCE`), paired with KernelSU Manager `v3.1.0` (build `32302`, UAPI v6) for full superuser and module management. Supports persistent allowlists across reboots (`.allowlist`), automated module activation (`ksud`, LSPosed, Zygisk Next), and soft reboots that preserve kernel state. |
 | **Magisk-Compatible Mode** | Exposes a global `/system/bin/su` binary and `/data/adb` layout via a background Unix domain socket daemon and `overlayfs`. Provided as a userspace fallback without kernel-level module hooks. |
 | **Host PowerShell Scripts** | `kit/1-体检.ps1` through `kit/9-收集日志.ps1`, automating read-only environment checks, stage-by-stage verification, mode deployment, remote command execution, and log collection over `adb`. |
@@ -74,7 +74,7 @@ NOH-AN01-TempRoot/
 ├─ kit/                          # Distributable release toolkit
 │  ├─ 1-体检.ps1 … 9-收集日志.ps1
 │  ├─ 说明.md                    # Detailed Chinese manual and troubleshooting matrix
-│  ├─ KirinSU.apk                # Prebuilt KirinSU Android client (v4.1.0, versionCode 17)
+│  ├─ KirinSU.apk                # Prebuilt KirinSU Android client (v4.2.0, versionCode 18)
 │  ├─ app/                       # Android client source code, manifest, resources, and build script
 │  ├─ ksu/                       # KernelSU runtime assets, activation scripts, and LKM sources (src/)
 │  ├─ probe/                     # Native C sources and static binaries for on-device execution
@@ -127,6 +127,7 @@ Full toolchain requirements and instructions are documented in [`docs/BUILDING.m
 - **KernelSU Manager Version**: The bundled manager is `v3.1.0` (build `32302`), matching the module's UAPI v6 interface with working Superuser and Module tabs. Newer releases require UAPI v7, but **upstream KernelSU dropped support for Android 11 and below after v3.2.0**; this device runs Android 10, so the UAPI v7 upgrade / newer-manager adaptation is **deprecated and will not be pursued** (`kit/ksu/src/patch_kernelsu_manager.py` is kept for historical reference only).
 - **Module WebUI Requirements**: WebUI screens in modules such as Device Faker require an updated system WebView (e.g., `com.huawei.webview 12.1.2.326`); the factory Chromium 78 build (`10.0.0.311`) renders a blank page.
 - **Persistent `/data/adb` Permissions**: KernelSU mode sets `/data/adb` to `0711`, `/data/adb/ksu` to `0700`, and `/data/adb/su` to `0755` on `/data`, which does not interfere with Magisk-compatible mode.
+- **SELinux Mode Switching**: Because the stock kernel disables `CONFIG_SECURITY_SELINUX_DEVELOP`, `setenforce` returns `EINVAL` and `getenforce` is hardcoded to `Enforcing`. KirinSU switches the effective mode via `policydb.permissive_map` and AVC cache flags in the background daemon (preserving client/shell control domains under `Enforcing`); refer to the client UI or `/data/local/tmp/.noh_selinux_state` for the active state.
 
 See [`kit/说明.md`](kit/说明.md) for detailed status-code diagnostics.
 
@@ -139,14 +140,14 @@ GitHub Releases provide prepackaged archives (`NOH-AN01-Kit-<tag>.zip` and `.tar
 Pushing a version tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish release artifacts automatically. To reproduce the release bundle locally:
 
 ```bash
-python3 tools/make_release_zip.py --tag v4.1.0 --out dist
+python3 tools/make_release_zip.py --tag v4.2.0 --out dist
 ```
 
-SHA-256 checksums for core `v4.1.0` artifacts:
+SHA-256 checksums for core `v4.2.0` artifacts:
 
 ```text
-KirinSU.apk               efa273e26111eb82d0a854f91c74d190a3d011f49f3386aef143b1c0dfbf47f4  (11,870,320 B)
-probe/stage5              b4bcc601c1e31dc18825bb0f547c77db26bc0831c387932a563f197fffae65b6
+KirinSU.apk               1c400c235dd58c90c6e71f1848b6830189bb295e0358ebff381b713c9ed0149e  (11,874,416 B)
+probe/stage5              9f88e2c211258a29096a95ff45d780ae850f4d06676fe5cb89723723b17b8dab
 ksu/kernelsu_noh.ko       dea7ccb36696cf3e7e42def830779b196d550ca755e77c12d9e7ac4c1e1edff6
 ksu/noh_ksu_modules.sh    587f2bed35485fdb4fa3401d1738a8fdeac9cad6d3c331b02ede68de976261b2
 ksu/noh_softreboot_log.sh 3717a75f0cce5cd3188ddc7fd3074f7129bbd79dcb31f3a3872093a9ca33b958
