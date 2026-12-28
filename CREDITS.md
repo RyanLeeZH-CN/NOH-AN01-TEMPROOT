@@ -11,7 +11,7 @@
 | **CVE-2026-43499-NOP**（GhostLock，Linux 5.10 实现） | 核心漏洞机理、侧信道定位方法及向 Linux 4.14 分支回迁的整体思路参考。 |
 | **CDY-GhostLock-KernelSU**（Kirin 820 / Linux 4.14.116，CDY-TN00） | SELinux 宽容位图与 AVC 缓存更新机制；`ksu_noh.c` 的初始移植基线（`ksu_cdy.c`）；页对齐 `__cfi_check` 桩定义与密钥环加载方式；随包集成的 `su`、`ksud`（v3.1.0）及管理器兼容包来源。 |
 | **NOH-AN00-temp-root-magisk**（Linux 5.10，NOH-AN00） | 页面回收策略、`sk_buff` 分片内存布局、`overlayfs` 挂载方案及自动化脚本组织方式参考。 |
-| **KernelSU**（https://github.com/tiann/KernelSU，GPL-3.0） | 内核模块兼容接口设计（UAPI v6）。上游源码与 v3.3.2（32767）发行版同时作为后续升级参考，对应的 Android 10 降级适配脚本保留于 `kit/ksu/src/patch_kernelsu_manager.py`（因 v3.3.2 管理器完整页面依赖 UAPI v7，当前工具集未默认集成）。 |
+| **KernelSU**（https://github.com/tiann/KernelSU，GPL-3.0） | 内核模块兼容接口设计（UAPI v6）。**UAPI v7 / Manager v3.3.2 升级已停用、不再考虑**：KernelSU 上游自 v3.2.0 之后已停止支持 Android 11 及以下设备（本机为 Android 10）；对应适配脚本 `kit/ksu/src/patch_kernelsu_manager.py` 仅作历史留档。 |
 
 ## 仓库内包含的第三方组件
 

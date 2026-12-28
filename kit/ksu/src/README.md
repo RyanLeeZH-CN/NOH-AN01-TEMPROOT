@@ -8,7 +8,7 @@
 | `extra.inc` | 提供 `.modinfo`、`__this_module`、`__versions` 占位段、空的 `.plt`/`.init.plt` 段及 4 KB 页对齐的 `__cfi_check` 桩，编译时与 `ksu_noh.c` 合并为单一翻译单元 |
 | `build_ksu.sh` | 自动化构建脚本，完成 `zig cc` 交叉编译、OpenSSL CMS 分离签名及 `module_signature` 尾部追加 |
 | `ksu_test.c` | 设备端接口自检工具，通过 `prctl(0xdeadbeef, ...)` 验证 `GET_VERSION`、`GET_FD` 及旧版 `ioctl` 通路 |
-| `patch_kernelsu_manager.py` | 面向 KernelSU Manager v3.3.2（32767）的 Android 10 API 降级与 `prctl` 适配脚本（仅留作后续升级参考） |
+| `patch_kernelsu_manager.py` | 面向 KernelSU Manager v3.3.2（32767）的 Android 10 API 降级与 `prctl` 适配脚本（**已停用**：KernelSU 上游 v3.2.0 后停止支持 Android 11 及以下，不再考虑，仅历史留档） |
 
 编译完成的二进制及配套运行期资产存放于上级目录 `kit/ksu/`，包括 `kernelsu_noh.ko`、签名密钥与证书（`ksu_noh_cert.der` / `.pem` / `ksu_noh_key.pem`）、`su`、`ksud` 以及 `KernelSU_manager.apk`。
 
@@ -46,4 +46,4 @@ bash build_ksu.sh
 ## 管理器版本兼容性
 
 - **当前集成版本**：工具集默认随附 **KernelSU Manager v3.1.0（构建号 32302，UAPI v6）**，与 `kernelsu_noh.ko` 导出的接口完全匹配，超级用户列表与模块管理功能均可正常使用。
-- **高版本兼容限制**：上游 v3.3.2（32767）管理器依赖内核 UAPI v7 新增的 `NEW_GET_ALLOW_LIST`、`GET_UID_POLICY_SNAPSHOT` 等接口及新版 `app_profile` 结构，在 UAPI v6 模块上仅能显示基础状态页。目录内保留的 `patch_kernelsu_manager.py` 记录了将 v3.3.2 管理器适配至 Android 10（下调 `minSdk` 至 29、替换 `prctl` 调用及 AndroidX/Compose 兼容调整）的完整逻辑，供后续升级模块接口时复用。
+- **高版本兼容限制与停用决定**：上游 v3.3.2（32767）管理器依赖内核 UAPI v7 新增的 `NEW_GET_ALLOW_LIST`、`GET_UID_POLICY_SNAPSHOT` 等接口及新版 `app_profile` 结构，在 UAPI v6 模块上仅能显示基础状态页。**KernelSU 上游自 v3.2.0 之后已停止支持 Android 11 及以下设备**（本机为 Android 10），因此 UAPI v7 升级与新版管理器适配**已标记停用、不再考虑**；`patch_kernelsu_manager.py` 仅作历史留档。

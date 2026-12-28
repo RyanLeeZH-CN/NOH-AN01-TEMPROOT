@@ -2408,87 +2408,131 @@ public class MainActivity extends Activity {
     new Thread(new Runnable() { public void run() {
       String failReason = null;
       boolean needZygoteRestart = false;
+      boolean retryable = false;
+      boolean ok = false;
+      final int MAX_ATTEMPTS = 3;
+      int attemptUsed = 0;
       try {
         File dir = getFilesDir();
         File agent = new File(dir, "noh_agent");
         copyAsset("noh_agent", agent, true);
         File logf = new File(dir, "noh_agent.log");
-        if (logf.exists()) logf.delete();
-
-        ProcessBuilder pb = new ProcessBuilder(agent.getAbsolutePath(), logf.getAbsolutePath());
-        pb.redirectErrorStream(true);
-        pb.environment().put("NOH_APP", "1");
         if (ksu) {
           File ko = new File(dir, "kernelsu_noh.ko");
           File cert = new File(dir, "ksu_noh_cert.der");
           copyAsset("kernelsu_noh.ko", ko, false);
           copyAsset("ksu_noh_cert.der", cert, false);
-          pb.environment().put("NOH_KSU", "1");
-          pb.environment().put("NOH_KSU_KO", ko.getAbsolutePath());
-          pb.environment().put("NOH_KSU_CERT", cert.getAbsolutePath());
         }
-        Log.i("NOHROOT", "starting agent mode=" + mode + " " + agent.getAbsolutePath());
-        final Process p = pb.start();
-        new Thread(new Runnable() { public void run() {
-          try {
-            InputStream in = p.getInputStream();
-            byte[] b = new byte[4096];
-            while (in.read(b) >= 0) { }
-          } catch (Throwable ignored) { }
-        }}).start();
 
-        boolean ok = false;
-        long lastLen = -1;
-        long t0 = System.currentTimeMillis();
-        while (System.currentTimeMillis() - t0 < 180000) {
-          Thread.sleep(1000);
-          String log = readFile(logf);
-          if (log.length() != lastLen) {
-            lastLen = log.length();
-            final String snap = trimLog(log);
-            busyLastLine = extractLastNonEmptyLine(snap);
-            int st = 0;
-            if (log.contains("prepare_kernel_page") || log.contains("order3 absorb") || log.contains("collisions found")) st = 1;
-            if (log.contains("leaked mm_struct") || log.contains("reclaim sends") || log.contains("phase lock")) st = 2;
-            if (log.contains("hijack: open") || log.contains("HIJACKED") || log.contains("permissive_map")
-                || log.contains("PERM_ARMED") || log.contains("NOH_KSU_LOADED")) st = 3;
-            if (log.contains("NOH_ROOT_READY")) st = 4;
-            busyStage = Math.max(busyStage, st);
+        /* 失败分型与自动重试语义（参考 5.10 同类监管模式）：
+         * - 干净未命中（stage5 FAIL/stage5 end 且无不确定状态）→ 自动重跑，最多 3 次；
+         * - POISON_SAME_BOOT / hijack state unconfirmed → 同 boot 禁止重试，提示重启。 */
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+          attemptUsed = attempt;
+          ok = false;
+          retryable = false;
+          failReason = null;
+          if (attempt > 1) {
+            busyStage = 0;
+            final String retryLine = tr("干净未命中，自动重试（第 " + attempt + "/" + MAX_ATTEMPTS + " 次）…",
+                                        "Clean miss; auto-retrying (" + attempt + "/" + MAX_ATTEMPTS + ")…");
+            busyLastLine = retryLine;
             ui.post(new Runnable() { public void run() {
-              setLog(snap);
+              appendLog("\n[Retry] " + retryLine + "\n");
               updateBusyCardInPlace();
             }});
+            Thread.sleep(800);
           }
-          if (log.contains("NOH_ROOT_READY")) {
-            if (ksu) {
-              if (log.contains("NOH_KSU_LOADED")) { ok = true; break; }
-              failReason = tr("KernelSU 模块加载失败（见终端 ksu: 日志）", "KernelSU LKM failed to load (see Terminal logs)");
+          if (logf.exists()) logf.delete();
+
+          ProcessBuilder pb = new ProcessBuilder(agent.getAbsolutePath(), logf.getAbsolutePath());
+          pb.redirectErrorStream(true);
+          pb.environment().put("NOH_APP", "1");
+          if (ksu) {
+            File ko = new File(dir, "kernelsu_noh.ko");
+            File cert = new File(dir, "ksu_noh_cert.der");
+            pb.environment().put("NOH_KSU", "1");
+            pb.environment().put("NOH_KSU_KO", ko.getAbsolutePath());
+            pb.environment().put("NOH_KSU_CERT", cert.getAbsolutePath());
+          }
+          Log.i("NOHROOT", "starting agent attempt=" + attempt + " mode=" + mode + " " + agent.getAbsolutePath());
+          final Process p = pb.start();
+          new Thread(new Runnable() { public void run() {
+            try {
+              InputStream in = p.getInputStream();
+              byte[] b = new byte[4096];
+              while (in.read(b) >= 0) { }
+            } catch (Throwable ignored) { }
+          }}).start();
+
+          long lastLen = -1;
+          long t0 = System.currentTimeMillis();
+          while (System.currentTimeMillis() - t0 < 120000) {
+            Thread.sleep(1000);
+            String log = readFile(logf);
+            if (log.length() != lastLen) {
+              lastLen = log.length();
+              final String snap = trimLog(log);
+              busyLastLine = extractLastNonEmptyLine(snap);
+              int st = 0;
+              if (log.contains("prepare_kernel_page") || log.contains("order3 absorb") || log.contains("collisions found")) st = 1;
+              if (log.contains("leaked mm_struct") || log.contains("reclaim sends") || log.contains("phase lock")) st = 2;
+              if (log.contains("hijack: open") || log.contains("HIJACKED") || log.contains("permissive_map")
+                  || log.contains("PERM_ARMED") || log.contains("NOH_KSU_LOADED")) st = 3;
+              if (log.contains("NOH_ROOT_READY")) st = 4;
+              busyStage = Math.max(busyStage, st);
+              ui.post(new Runnable() { public void run() {
+                setLog(snap);
+                updateBusyCardInPlace();
+              }});
+            }
+            if (log.contains("POISON_SAME_BOOT") || log.contains("poison marked:") || log.contains("hijack state unconfirmed")) {
+              failReason = tr("本次开机内 ashmem fops 状态不确定，禁止同一开机周期内重试；请重启手机后再试",
+                              "Uncertain ashmem fops state in this boot; reboot before retrying.");
+              retryable = false;
               break;
-            } else {
-              ok = true;
+            }
+            if (log.contains("NOH_ROOT_READY")) {
+              if (ksu) {
+                if (log.contains("NOH_KSU_LOADED")) { ok = true; break; }
+                failReason = tr("KernelSU 模块加载失败（见终端 ksu: 日志）", "KernelSU LKM failed to load (see Terminal logs)");
+                break;
+              } else {
+                ok = true;
+                break;
+              }
+            }
+            if (ksu && log.contains("NOH_KSU_LOAD_FAIL")) {
+              failReason = tr("KernelSU 模块加载失败（NOH_KSU_LOAD_FAIL）", "KernelSU LKM load failed (NOH_KSU_LOAD_FAIL)");
+              break;
+            }
+            if (log.contains("KASLR slide leak failed") || log.contains("prepare_kernel_page failed")
+                || log.contains("stage5 FAIL") || log.contains("stage5 end")) {
+              failReason = tr("利用链未命中（干净未命中，可安全重试）",
+                              "Exploit missed cleanly (safe to retry)");
+              retryable = true;
+              break;
+            }
+            if (!p.isAlive() && log.length() > 0) {
+              failReason = tr("agent 进程已退出", "Agent process exited");
               break;
             }
           }
-          if (ksu && log.contains("NOH_KSU_LOAD_FAIL")) {
-            failReason = tr("KernelSU 模块加载失败（NOH_KSU_LOAD_FAIL）", "KernelSU LKM load failed (NOH_KSU_LOAD_FAIL)");
-            break;
+          if (ok) break;
+          if (retryable && attempt < MAX_ATTEMPTS) {
+            for (int w = 0; w < 30 && p.isAlive(); w++) Thread.sleep(100);
+            continue;
           }
-          if (log.contains("KASLR slide leak failed") || log.contains("prepare_kernel_page failed")
-              || log.contains("stage5 FAIL") || log.contains("stage5 end")) {
-            failReason = tr("利用链未命中（可重试；连续 2-3 次未命中建议手动重启手机后再试）",
-                            "Exploit missed (retry, or reboot after 2–3 consecutive misses)");
-            break;
-          }
-          if (!p.isAlive() && log.length() > 0) {
-            failReason = tr("agent 进程已退出", "Agent process exited");
-            break;
-          }
+          break;
         }
 
         if (!ok) {
           final String fr = failReason == null
               ? tr("本次未成功（若触发重启请等开机后重试）", "Activation failed (retry after reboot if triggered)")
-              : failReason;
+              : (retryable
+                  ? tr("连续 " + attemptUsed + " 次干净未命中；建议重启手机后再试",
+                       "Clean miss " + attemptUsed + " times in a row; reboot and try again")
+                  : failReason);
           finishBusyWithError(fr);
           return;
         }

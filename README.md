@@ -7,7 +7,7 @@ A non-persistent root research toolkit targeting the Huawei Mate 40 Pro (`NOH-AN
 ![Platform](https://img.shields.io/badge/platform-Android%2010%20(EMUI%2011)-blue)
 ![Device](https://img.shields.io/badge/device-HUAWEI%20NOH--AN01-cf0a2c)
 ![Kernel](https://img.shields.io/badge/kernel-4.14.116-orange)
-![App](https://img.shields.io/badge/app-v4.0.0-success)
+![App](https://img.shields.io/badge/app-v4.1.0-success)
 ![Author](https://img.shields.io/badge/author-CoolApk%40HuyaObserver-395ba9)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
@@ -20,7 +20,7 @@ A non-persistent root research toolkit targeting the Huawei Mate 40 Pro (`NOH-AN
 
 | Component | Description |
 |---|---|
-| **Android Client (Recommended)** | `KirinSU.apk` (**KirinSU** `v4.0.0`, Material Design 3), standalone on-device deployment without a PC. Features bilingual English/Chinese UI switching, swipeable 4-tab navigation (Home / Modules / Terminal / Device) with M3 motion & loading animations, Light/Dark & 4 Material You color palettes, automatic target system/kernel compatibility check with mismatch warnings, live 5-step exploit progress tracking, KernelSU module toggles, Root Toolbox, quick command chips, diagnostic archive export, and top-bar About / Language / Power controls. |
+| **Android Client (Recommended)** | `KirinSU.apk` (**KirinSU** `v4.1.0`, Material Design 3), standalone on-device deployment without a PC. Features bilingual English/Chinese UI switching, swipeable 4-tab navigation (Home / Modules / Terminal / Device) with M3 motion & loading animations, Light/Dark & 4 Material You color palettes, automatic target system/kernel compatibility check with mismatch warnings, live 5-step exploit progress tracking, automatic clean-miss retry (up to 3 attempts) with same-boot poison guard (`POISON_SAME_BOOT`), KernelSU module toggles, Root Toolbox, quick command chips, diagnostic archive export, and top-bar About / Language / Power controls. |
 | **KernelSU Mode** | Loads `kernelsu_noh.ko` compiled against the target `4.14.116` configuration (compatible with Clang CFI, `MODVERSIONS`, and `MODULE_SIG_FORCE`), paired with KernelSU Manager `v3.1.0` (build `32302`, UAPI v6) for full superuser and module management. Supports persistent allowlists across reboots (`.allowlist`), automated module activation (`ksud`, LSPosed, Zygisk Next), and soft reboots that preserve kernel state. |
 | **Magisk-Compatible Mode** | Exposes a global `/system/bin/su` binary and `/data/adb` layout via a background Unix domain socket daemon and `overlayfs`. Provided as a userspace fallback without kernel-level module hooks. |
 | **Host PowerShell Scripts** | `kit/1-体检.ps1` through `kit/9-收集日志.ps1`, automating read-only environment checks, stage-by-stage verification, mode deployment, remote command execution, and log collection over `adb`. |
@@ -38,7 +38,7 @@ A non-persistent root research toolkit targeting the Huawei Mate 40 Pro (`NOH-AN
 3. Keep the default **KernelSU Mode** selected and tap **Activate KernelSU Mode**, then wait approximately 15–45 seconds while tracking live 5-step progress.
    - Waiting at least 60 seconds after cold boot improves timing stability.
    - If a timing miss causes a kernel panic, the device will automatically reboot within 40–60 seconds; reopen the app after boot and run again.
-   - Only one successful run is required per boot cycle. If 2–3 consecutive clean misses occur within the same boot cycle, reboot the device manually before retrying.
+   - Only one successful run is required per boot cycle. On a clean miss (`MISMATCH` / `stage5 FAIL`), the client automatically retries up to 3 attempts; if `POISON_SAME_BOOT` is reported, reboot the device manually before retrying.
 4. Once activated, use the **Modules** tab to toggle `/data/adb/modules` entries or access the Root Toolbox, use the **Terminal** tab for quick diagnostic commands and log export, or open KernelSU Manager directly.
 5. **Keep Resident Processes Alive**: Do not force-stop the client or kill the resident `stage5` process while active; releasing held kernel references will immediately trigger a reboot.
 6. **Module Activation & Mode Switching**: After installing, updating, or toggling KernelSU modules (e.g., Zygisk Next, LSPosed, Device Faker), tap **Soft Reboot** in the client (or open the top-bar Power menu) to reload userspace and activate modules without losing kernel state. Perform a full reboot to switch modes or restore stock state.
@@ -74,7 +74,7 @@ NOH-AN01-TempRoot/
 ├─ kit/                          # Distributable release toolkit
 │  ├─ 1-体检.ps1 … 9-收集日志.ps1
 │  ├─ 说明.md                    # Detailed Chinese manual and troubleshooting matrix
-│  ├─ KirinSU.apk                # Prebuilt KirinSU Android client (v4.0.0, versionCode 16)
+│  ├─ KirinSU.apk                # Prebuilt KirinSU Android client (v4.1.0, versionCode 17)
 │  ├─ app/                       # Android client source code, manifest, resources, and build script
 │  ├─ ksu/                       # KernelSU runtime assets, activation scripts, and LKM sources (src/)
 │  ├─ probe/                     # Native C sources and static binaries for on-device execution
@@ -83,6 +83,7 @@ NOH-AN01-TempRoot/
 │  ├─ DESIGN.md                  # System architecture and implementation details
 │  ├─ TARGET.md                  # Verified NOH-AN01 4.14.116 symbol offsets, struct layouts, and memory map
 │  ├─ BUILDING.md                # Instructions for building the client, LKM, native binaries, and release archives
+│  ├─ 5.10-方案对比评估.md       # Technical comparison & trade-off evaluation against Linux 5.10 approaches
 │  ├─ noh_an01_4.14.116_target.conf
 │  └─ images/icon.png            # KirinSU app icon reference (legacy logo.svg kept alongside)
 ├─ tools/                        # Repository validation, release packaging, and binary analysis scripts
@@ -119,10 +120,11 @@ Full toolchain requirements and instructions are documented in [`docs/BUILDING.m
 ## Notes & Known Limitations
 
 - **Single-Boot Volatility**: All changes reset upon reboot, and `kernelsu_noh.ko` must be reloaded after every cold boot. Only one activation run is permitted per boot cycle.
-- **Timing Sensitivity**: Cold-boot validation passes 5/5 in testing, though heavy background load can still cause occasional race misses resulting in an automatic reboot (recovering in 40–60 seconds). Pre-trigger mismatches (`MISMATCH` / `stage5 FAIL`) exit cleanly without panicking the kernel.
+- **Timing Sensitivity**: Heavy background load can still cause occasional race misses in the trigger stage, resulting in an automatic reboot (recovering in 40–60 seconds). Pre-trigger mismatches (`MISMATCH` / `stage5 FAIL`) exit cleanly without panicking the kernel; the client automatically retries up to 3 attempts per activation.
+- **Same-Boot Retry Guard**: If a previous attempt left `ashmem_misc.fops` in an uncertain state (`POISON_SAME_BOOT` / `hijack state unconfirmed`), `stage5` records the current `boot_id` and refuses to run again in the same boot (exit code 12); the client prompts for a reboot, after which the marker is ignored automatically.
 - **Resident Process Requirement**: Once activated, `stage5` and the background daemon must remain running. Do not `kill` these processes or force-stop the Android client; perform a full device reboot when switching modes.
 - **Module Runtime Compatibility**: Enabling LSPosed for the first time under Huawei Maple `system_server` sets `persist.mygote.ss.disable=1` and requires one full reboot to switch to ART. Performing a **Soft Reboot** restarts userspace and closes the app UI while preserving kernel state; reopen the client afterward to resume management.
-- **KernelSU Manager Version**: The bundled manager is `v3.1.0` (build `32302`), matching the module's UAPI v6 interface with working Superuser and Module tabs. Newer releases (such as `v3.3.2`) require UAPI v7 interfaces (`NEW_GET_ALLOW_LIST` and UID policy controls) and only display the home screen against UAPI v6; `kit/ksu/src/patch_kernelsu_manager.py` is retained as a reference for future UAPI v7 upgrades.
+- **KernelSU Manager Version**: The bundled manager is `v3.1.0` (build `32302`), matching the module's UAPI v6 interface with working Superuser and Module tabs. Newer releases require UAPI v7, but **upstream KernelSU dropped support for Android 11 and below after v3.2.0**; this device runs Android 10, so the UAPI v7 upgrade / newer-manager adaptation is **deprecated and will not be pursued** (`kit/ksu/src/patch_kernelsu_manager.py` is kept for historical reference only).
 - **Module WebUI Requirements**: WebUI screens in modules such as Device Faker require an updated system WebView (e.g., `com.huawei.webview 12.1.2.326`); the factory Chromium 78 build (`10.0.0.311`) renders a blank page.
 - **Persistent `/data/adb` Permissions**: KernelSU mode sets `/data/adb` to `0711`, `/data/adb/ksu` to `0700`, and `/data/adb/su` to `0755` on `/data`, which does not interfere with Magisk-compatible mode.
 
@@ -137,14 +139,14 @@ GitHub Releases provide prepackaged archives (`NOH-AN01-Kit-<tag>.zip` and `.tar
 Pushing a version tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish release artifacts automatically. To reproduce the release bundle locally:
 
 ```bash
-python3 tools/make_release_zip.py --tag v4.0.0 --out dist
+python3 tools/make_release_zip.py --tag v4.1.0 --out dist
 ```
 
-SHA-256 checksums for core `v4.0.0` artifacts:
+SHA-256 checksums for core `v4.1.0` artifacts:
 
 ```text
-KirinSU.apk               b945e70a0376b06c34fcc1b0a79da455176142a47072053644a67a5ce0b3a562  (11,866,224 B)
-probe/stage5              149bb1106d491593055bbd72853290539fc925f81d526087c84b9b9293d4a232
+KirinSU.apk               efa273e26111eb82d0a854f91c74d190a3d011f49f3386aef143b1c0dfbf47f4  (11,870,320 B)
+probe/stage5              b4bcc601c1e31dc18825bb0f547c77db26bc0831c387932a563f197fffae65b6
 ksu/kernelsu_noh.ko       dea7ccb36696cf3e7e42def830779b196d550ca755e77c12d9e7ac4c1e1edff6
 ksu/noh_ksu_modules.sh    587f2bed35485fdb4fa3401d1738a8fdeac9cad6d3c331b02ede68de976261b2
 ksu/noh_softreboot_log.sh 3717a75f0cce5cd3188ddc7fd3074f7129bbd79dcb31f3a3872093a9ca33b958

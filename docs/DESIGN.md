@@ -239,7 +239,7 @@ kwrite 替换为 session_keyring → `init_module(ko)` → **立即 kwrite 还�
 - **Zygisk Next 适配**：完成 `ksud` 阶段后重启 `zygote`，并核验 `zygiskd status` 输出 `zygote_states:3` 与 `inject_state:1`。
 - **标准流重定向隔离**：脚本入口执行 `exec </dev/null`，且所有 `ksud` 调用均显式重定向 `</dev/null >/dev/null 2>&1`，防止 `zygiskd` 等后台守护进程继承命令套接字文件描述符而导致客户端等待连接关闭时阻塞。
 - **软重启机制**：在不卸载内核模块与后台守护服务的前提下重新运行上述模块挂载流程并重启 `zygote`，使新安装的模块即时生效；当传入 `NOH_NO_ZYGOTE=1` 时仅执行常规模块脚本，将 `zygote` 重启推迟至客户端完成全部文件部署与管理器安装之后。
-- **管理器版本选型**：随包分发 v3.1.0（32302，适配 UAPI v6），可完整展示超级用户与模块页面；v3.3.2 版本因依赖 UAPI v7 接口而在当前模块下受限，其降级适配脚本 `kit/ksu/src/patch_kernelsu_manager.py` 仅留作后续接口升级参考。
+- **管理器版本选型**：随包分发 v3.1.0（32302，适配 UAPI v6），可完整展示超级用户与模块页面。**UAPI v7 升级与新版管理器适配已停用、不再考虑**：KernelSU 上游自 v3.2.0 后已停止支持 Android 11 及以下设备（本机 Android 10）；`kit/ksu/src/patch_kernelsu_manager.py` 仅作历史留档。
 
 ### 2.12 Android 客户端集成（`kit/app/src/com/noh/root/MainActivity.java`）
 
@@ -247,7 +247,9 @@ kwrite 替换为 session_keyring → `init_module(ko)` → **立即 kwrite 还�
 - **后台代理拉起逻辑**：默认注入环境变量 `NOH_APP=1`（KernelSU 模式额外传入 `NOH_KSU=1`、`NOH_KSU_KO` 与 `NOH_KSU_CERT`），输出重定向至私有目录 `files/noh_agent.log`；客户端轮询日志直至检出 `NOH_ROOT_READY`（KernelSU 模式需同时检出 `NOH_KSU_LOADED`）后判定初始化完成。
 - **清 seccomp**（App 域必需）：`task+0x0` flags 清 bit11 `TIF_SECCOMP`（0x800）、`task+0xa28` seccomp.mode=0、`task+0xa30` filter=0；
   否则 mount 等 syscall 直接 SIGSYS。`NOH_APP=1` 跳过依赖 setgroups/chmod 的诊断块。
-- **界面与交互实现**：采用原生 Material 浅色主题与双栏底部导航（主页 / 运行日志），提供模式选择卡片、设备详情折叠视图、底部终端指令输入栏、重启与软重启控制项及诊断归档导出（激活态调用 `noh_softreboot_log.sh` 生成 `.tgz` 并通过 SAF 保存，未激活态回退导出纯文本）。界面运行日志同步写入 `files/noh_ui.log`（超过 400 KB 自动滚动截断）。
+- **失败分型与自动重试**：客户端在日志检出 `stage5 FAIL` / `stage5 end` 且无不确定状态时，自动重新拉起 `noh_agent`（每次激活最多 3 次尝试，单次超时 120s），避免干净未命中后需要用户手动再点；日志出现 `POISON_SAME_BOOT` 或 `hijack state unconfirmed` 时判定为不可重试，直接提示重启手机。
+- **同 boot 毒守卫**：`stage5` 在 `(hijacked && !restored)` 或 `!safe_exit`（将保活）时把当前 `boot_id` 写入日志同目录的 `.noh_ashmem_fops_poison`（App 为 `files/`，脚本为 `/data/local/tmp/`）；下次启动若 `boot_id` 相同则立即输出 `POISON_SAME_BOOT` + `stage5 FAIL` + `stage5 end` 并返回 12，不触碰内核（重启后 `boot_id` 变化自动失效）。
+- **界面与交互实现**：采用 Material Design 3（KirinSU v4.1.0，支持跟随系统/浅色/深色与 4 套 Material You 种子色）、中英双语实时切换、可左右滑动切换的四页签底部导航（主页 / 模块 / 终端 / 设备）、M3 动效与顶栏不定长加载条、目标机型/EMUI/内核一致性自动检查与告警、顶栏「关于 / 语言 / 电源（未 Root 置灰）」控制项、KernelSU 模块开关与实用工具箱、终端快捷命令以及诊断归档导出（激活态调用 `noh_softreboot_log.sh` 生成 `.tgz` 并通过 SAF 保存，未激活态回退导出纯文本）。界面运行日志同步写入 `files/noh_ui.log`（超过 400 KB 自动滚动截断）。
 - **生命周期注意事项**：激活后严禁强行停止客户端或终止代理进程；升级客户端 APK 须在冷启动未激活状态下执行，否则覆盖安装时系统终止应用进程将连带引发设备重启。
 
 ### 2.13 诊断日志归档（`noh_softreboot_log.sh` / `9-收集日志.ps1`）
@@ -293,7 +295,7 @@ kwrite 替换为 session_keyring → `init_module(ko)` → **立即 kwrite 还�
 
 ## 5. 后续演进方向
 
-1. **升级模块接口至 UAPI v7**：将 `kernelsu_noh.ko` 导出的管理接口由 UAPI v6 扩展至 UAPI v7（补齐 `NEW_GET_ALLOW_LIST`、`GET_UID_POLICY_SNAPSHOT` / `EVENT_FD` 及新版 `app_profile` 结构），并配合 `patch_kernelsu_manager.py` 适配 KernelSU Manager v3.3.2 及更高版本。
+1. ~~**升级模块接口至 UAPI v7**~~（**已停用，不再考虑**）：KernelSU 上游自 v3.2.0 之后已停止支持 Android 11 及以下设备，本机为 Android 10；继续使用 UAPI v6 + KernelSU Manager v3.1.0（32302）。
 2. **改进模块构建工程化**：当前采用单翻译单元脚本化编译以规避完整的外部内核构建环境依赖，后续可进一步封装符号检查与自动化回归测试。
 3. **继续收敛并发时序窗口**：当前冷启动失手率已压降至 20% 以下，后续可通过自适应采样调参进一步降低高负载场景下的未命中率。
 4. **完善备选模式能力**：当前 Magisk 兼容模式仅实现全局 `su` 覆盖与守护通信，尚未接入独立的模块挂载目录生命周期。

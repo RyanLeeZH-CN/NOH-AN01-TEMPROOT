@@ -1,6 +1,7 @@
 # Build outputs / generated assets
 kit/app/build/
 kit/app/assets/
+kit/app/KirinSU.apk
 *.idsig
 
 # Local / OS junk

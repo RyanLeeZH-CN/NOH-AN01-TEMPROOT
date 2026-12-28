@@ -2,6 +2,13 @@
 
 本文档记录对外发布版本的主要变更，版本号与 `KirinSU.apk` 的 `versionName` 及 Git 标签保持一致。
 
+## v4.1.0 — 2026-12-29
+
+- 对比评估 Linux 5.10 同类实现方案，结论整理于 [`docs/5.10-方案对比评估.md`](docs/5.10-方案对比评估.md)：未采纳其停放式栈布局（4.14 栈几何不可移植）与 `collisions=4` 参数，仅引入失败分型与同开机周期状态守卫机制。
+- `stage5`：新增同开机周期毒标记 `POISON_SAME_BOOT`（在日志同目录 `.noh_ashmem_fops_poison` 写入 `boot_id`，同一开机周期再次启动直接拒绝并返回 12）；`ashmem_misc.fops` 还原改为 4 次重试 + 读回确认；`hijacked && !restored` 或 `!safe_exit` 时写入毒标记。
+- 客户端（KirinSU v4.1.0 / versionCode 17）：干净未命中时自动重试（每次激活最多 3 次，单次超时 120s）；识别 `POISON_SAME_BOOT` / `poison marked:` / `hijack state unconfirmed` 时立即中止重试并提示重启手机（避免覆盖首次失败日志）。
+- 管理器接口策略：**UAPI v7 升级标记停用、不再考虑**（KernelSU 上游自 v3.2.0 之后已停止支持 Android 11 及以下设备）；继续使用 UAPI v6 + KernelSU Manager v3.1.0（32302）。
+
 ## v4.0.0 — 2026-12-28
 
 - 品牌更名与全新图标：Android 客户端正式更名为 **KirinSU**（安装包 `KirinSU.apk`，保持包名 `com.noh.root` 以便覆盖升级），并换装全新设计的 KirinSU 自适应应用图标（支持 `mipmap-anydpi-v26` 与全套多分辨率 mipmap）。

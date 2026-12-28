@@ -72,10 +72,10 @@ bash build_ksu.sh
 在仓库根目录执行以下命令可在 `dist/` 下构建完整的 Release 资产：
 
 ```bash
-python3 tools/make_release_zip.py --tag v4.0.0 --out dist
+python3 tools/make_release_zip.py --tag v4.1.0 --out dist
 ```
 
-输出文件包括 `NOH-AN01-Kit-v4.0.0.zip`、`NOH-AN01-Kit-v4.0.0.tar.gz`、`KirinSU-v4.0.0.apk`、`SHA256SUMS.txt` 与 `RELEASE_NOTES.md`。推送 `v*` 标签时，GitHub Actions 工作流 `.github/workflows/release.yml` 将调用同一脚本自动创建版本发布（需开启仓库工作流的 `Contents: Read and write` 权限）。
+输出文件包括 `NOH-AN01-Kit-v4.1.0.zip`、`NOH-AN01-Kit-v4.1.0.tar.gz`、`KirinSU-v4.1.0.apk`、`SHA256SUMS.txt` 与 `RELEASE_NOTES.md`。推送 `v*` 标签时，GitHub Actions 工作流 `.github/workflows/release.yml` 将调用同一脚本自动创建版本发布（需开启仓库工作流的 `Contents: Read and write` 权限）。
 
 ## 6. 仓库完整性校验
 
