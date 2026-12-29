@@ -1,6 +1,6 @@
 # 致谢与第三方组件声明（Credits & Third-Party Notices）
 
-本项目基于公开内核安全研究成果及同平台开源项目针对华为 NOH-AN01（Linux `4.14.116`）进行移植与工程化整合。以下列出主要技术参考来源及随包分发的第三方组件许可信息。
+本项目基于公开内核安全研究成果及同平台开源项目针对华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，Linux `4.14.116`）进行移植与工程化整合。以下列出主要技术参考来源及随包分发的第三方组件许可信息。
 
 ## 技术参考项目
 
@@ -16,12 +16,12 @@
 ## 仓库内包含的第三方组件
 
 - `kit/ksu/KernelSU_manager.apk`（v3.1.0，构建号 32302 兼容版）、`kit/ksu/ksud` 与 `kit/ksu/su` 源自 CDY-GhostLock-KernelSU 及上游 KernelSU 项目构建产物，版权归各自原作者所有，遵循 **GPL-3.0** 许可证。
-- `kit/ksu/src/ksu_noh.c` 派生自 `ksu_cdy.c` 与 KernelSU 内核模块代码，同样遵循 **GPL-3.0** 许可证；本项目在此基础上完成了 NOH-AN01 4.14.116 结构体偏移适配、冷写时复制（COW）页读取修复及加密分区 `.allowlist` 持久化支持。
+- `kit/ksu/src/ksu_noh.c` 派生自 `ksu_cdy.c` 与 KernelSU 内核模块代码，同样遵循 **GPL-3.0** 许可证；本项目在此基础上完成了 NOH-AN00 / NOH-AN01 4.14.116 结构体偏移适配、冷写时复制（COW）页读取修复及加密分区 `.allowlist` 持久化支持。
 - `docs/images/logo.svg` 为客户端应用图标矢量源文件，仅用于本项目客户端界面展示。
 
 ## 本仓库原创代码与文档
 
-面向 NOH-AN01 4.14.116 的核心程序实现（`kit/probe/`）、Android 客户端工程（`kit/app/`）、PowerShell 辅助脚本（`kit/*.ps1`）、逆向与打包工具（`tools/`）以及配套技术文档（`docs/DESIGN.md`、`docs/TARGET.md`、`docs/BUILDING.md` 等）均采用 **MIT License** 授权（详见 [`LICENSE`](LICENSE)）。
+面向 NOH-AN00 / NOH-AN01 4.14.116 的核心程序实现（`kit/probe/`）、Android 客户端工程（`kit/app/`）、PowerShell 辅助脚本（`kit/*.ps1`）、逆向与打包工具（`tools/`）以及配套技术文档（`docs/DESIGN.md`、`docs/TARGET.md`、`docs/BUILDING.md` 等）均采用 **MIT License** 授权（详见 [`LICENSE`](LICENSE)）。
 
 ## 补充说明
 

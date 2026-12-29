@@ -1,6 +1,6 @@
-# 目标内核技术参数（NOH-AN01 / Linux 4.14.116）
+# 目标内核技术参数（NOH-AN00 / NOH-AN01 · Linux 4.14.116）
 
-本文档汇总华为 Mate 40 Pro（`NOH-AN01`，`EMUI 11.0.0.192` / Android 10 / Linux `4.14.116`）经反汇编与实机核验的符号偏移、核心数据结构布局、编译配置及虚拟地址空间参数。
+本文档汇总华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，`EMUI 11.0.0.192` / Android 10 / Linux `4.14.116`）经反汇编与实机核验的符号偏移、核心数据结构布局、编译配置及虚拟地址空间参数。
 
 仓库内同步提供以下机器可读数据文件：
 - `kit/dev/noh_an01_4.14.116_kallsyms.txt`：由内核镜像完整还原的符号表（共 186,456 条记录，格式为 `TYPE OFFSET NAME`，偏移量均相对于 `_text`）
@@ -13,8 +13,8 @@
 
 | 项目 | 参数值 |
 |---|---|
-| 设备型号 | `NOH-AN01`（Mate 40 Pro，`ro.product.model` / `ro.product.name`） |
-| 系统版本 | `NOH-AN01 11.0.0.192(C00E171R11P1)`（EMUI 11 / Android 10, API 29，安全补丁级别 `2020-11-01`） |
+| 设备型号 | `NOH-AN00` / `NOH-AN01`（Mate 40 Pro，同内核镜像通用，`ro.product.model` / `ro.product.name`） |
+| 系统版本 | `NOH-AN00` / `NOH-AN01` `11.0.0.192(C00E171R11P1)`（EMUI 11 / Android 10, API 29，安全补丁级别 `2020-11-01`） |
 | 内核构建信息 | `Linux version 4.14.116 (android@localhost) (clang 9.0.3) #1 SMP PREEMPT Mon Nov 8 21:19:59 CST 2021` |
 | `/proc/config.gz` 校验 | SHA-256 `005f32812e59a6f34fa1ab516d061926c74ff13d879a5f27c0369632e7031f2c`（40,425 B） |
 | 内核镜像规格 | 解压后 `Image` 大小 50,130,956 B，`text_offset=0x80000`，`image_size=0x34d8000`，`VA_BITS=39` |

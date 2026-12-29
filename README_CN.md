@@ -2,17 +2,17 @@
 
 [English](README.md) | **简体中文**
 
-面向华为 Mate 40 Pro（NOH-AN01，Kirin 9000 / EMUI 11.0.0.192 / Android 10 / Linux 4.14.116）的临时 Root 研究工具集。集成 Material Design 3 Android 端管理应用、适配该内核配置的 KernelSU 可加载模块（LKM）以及 Windows PowerShell 辅助脚本。所有改动仅驻留于单次启动周期内，设备重启即完全恢复原状，无需解锁 Bootloader 或刷写系统分区，亦不改变 Verified Boot 状态。
+面向华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，Kirin 9000 / EMUI 11.0.0.192 / Android 10 / Linux 4.14.116）的临时 Root 研究工具集。集成 Material Design 3 Android 端管理应用、适配该内核配置的 KernelSU 可加载模块（LKM）以及 Windows PowerShell 辅助脚本。所有改动仅驻留于单次启动周期内，设备重启即完全恢复原状，无需解锁 Bootloader 或刷写系统分区，亦不改变 Verified Boot 状态。
 
 ![Platform](https://img.shields.io/badge/platform-Android%2010%20(EMUI%2011)-blue)
-![Device](https://img.shields.io/badge/device-HUAWEI%20NOH--AN01-cf0a2c)
+![Device](https://img.shields.io/badge/device-HUAWEI%20NOH--AN00%20%2F%20NOH--AN01-cf0a2c)
 ![Kernel](https://img.shields.io/badge/kernel-4.14.116-orange)
-![App](https://img.shields.io/badge/app-v4.2.0-success)
+![App](https://img.shields.io/badge/app-v4.3.0-success)
 ![Author](https://img.shields.io/badge/author-CoolApk%40HuyaObserver-395ba9)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 > [!WARNING]
-> **仅限安全研究与自有授权设备测试。** 运行过程受内核并发时序影响，可能引发内核异常、设备自动重启或未保存数据丢失。使用前请完整阅读 [`DISCLAIMER.md`](DISCLAIMER.md)。本项目仅在华为 NOH-AN01（固件 `EMUI 11.0.0.192`，内核 `4.14.116 #1 SMP PREEMPT Mon Nov 8 21:19:59 CST 2021`）实机验证，请勿直接用于其他机型或固件版本。
+> **仅限安全研究与自有授权设备测试。** 运行过程受内核并发时序影响，可能引发内核异常、设备自动重启或未保存数据丢失。使用前请完整阅读 [`DISCLAIMER.md`](DISCLAIMER.md)。本项目已在华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，固件 `EMUI 11.0.0.192`，内核 `4.14.116 #1 SMP PREEMPT Mon Nov 8 21:19:59 CST 2021`）实机验证，请勿直接用于其他机型或固件版本。
 
 ---
 
@@ -20,7 +20,7 @@
 
 | 模块 | 说明 |
 |---|---|
-| **Android 客户端（推荐）** | `KirinSU.apk`（**KirinSU** v4.2.0，Material Design 3），支持脱离 PC 独立运行。内置中英双语实时切换、可左右滑动切换的四页签界面（主页/模块/终端/设备）与 M3 滑动/弹出/加载动效、深浅色与 4 套 Material You 色板、目标系统与内核版本一致性检查告警、5 步提权进度追踪、干净未命中自动重试（最多 3 次）与同开机周期毒守卫（`POISON_SAME_BOOT`）、KernelSU 模块开关、实用工具箱、快捷命令终端、诊断日志导出与顶栏「关于 / 语言 / 电源」控制。 |
+| **Android 客户端（推荐）** | `KirinSU.apk`（**KirinSU** v4.3.0，Material Design 3），支持脱离 PC 独立运行。内置中英双语实时切换、可左右滑动切换的四页签界面（主页/模块/终端/设备）与 M3 滑动/弹出/加载动效、深浅色与 4 套 Material You 色板、目标机型（`NOH-AN00` / `NOH-AN01`）与系统/内核版本一致性检查告警、5 步提权进度追踪、干净未命中自动重试（最多 3 次）与同开机周期毒守卫（`POISON_SAME_BOOT`）、KernelSU 模块开关、实用工具箱、快捷命令终端、诊断日志导出与顶栏「关于（支持 GitHub Release 检查更新）/ 语言 / 电源」控制。 |
 | **KernelSU 模式** | 加载针对本机内核配置编译的 `kernelsu_noh.ko`（兼容 CFI、`MODVERSIONS` 与模块签名校验），配合 KernelSU Manager v3.1.0（32302 兼容构建）提供完整的超级用户授权与模块管理；支持 `.allowlist` 跨重启持久化、模块自动挂载激活（LSPosed / Zygisk Next）以及保留内核态状态的软重启。 |
 | **Magisk 兼容模式** | 基于后台守护进程（Unix 域套接字）与 `overlayfs` 提供全局 `/system/bin/su` 及 `/data/adb` 目录结构。该模式不包含内核态模块机制，仅作为备选方案。 |
 | **PC 端调试脚本** | `kit/1-体检.ps1` 至 `kit/9-收集日志.ps1`，基于 ADB 完成环境检查、分阶段验证、模式部署、远程命令执行与故障日志拉取。 |
@@ -74,14 +74,14 @@ NOH-AN01-TempRoot/
 ├─ kit/                          # 发布包主体目录
 │  ├─ 1-体检.ps1 … 9-收集日志.ps1
 │  ├─ 说明.md                    # 详细使用手册与故障排查索引
-│  ├─ KirinSU.apk                # KirinSU Android 客户端预编译包（v4.2.0, versionCode 18）
+│  ├─ KirinSU.apk                # KirinSU Android 客户端预编译包（v4.3.0, versionCode 19）
 │  ├─ app/                       # 客户端源码、清单文件、资源及构建脚本
 │  ├─ ksu/                       # KernelSU 运行期资产、激活脚本与 LKM 源码（src/）
 │  ├─ probe/                     # 核心程序与分阶段验证工具源码及二进制文件
 │  └─ dev/                       # 目标内核偏移头文件、配置参数与符号表
 ├─ docs/
 │  ├─ DESIGN.md                  # 架构设计与实现细节
-│  ├─ TARGET.md                  # NOH-AN01 4.14.116 符号偏移、结构体布局与内存映射
+│  ├─ TARGET.md                  # NOH-AN00 / NOH-AN01 4.14.116 符号偏移、结构体布局与内存映射
 │  ├─ BUILDING.md                # 客户端、LKM、核心程序及发布包构建指南
 │  ├─ 5.10-方案对比评估.md       # 与 Linux 5.10 同类方案的技术对比与取舍评估
 │  ├─ noh_an01_4.14.116_target.conf
@@ -127,13 +127,13 @@ GitHub Releases 提供预打包工具集 `NOH-AN01-Kit-<tag>.zip`、`NOH-AN01-Ki
 推送版本标签后由 [`.github/workflows/release.yml`](.github/workflows/release.yml) 自动完成构建发布；本地可通过以下命令生成一致的归档包：
 
 ```bash
-python3 tools/make_release_zip.py --tag v4.2.0 --out dist
+python3 tools/make_release_zip.py --tag v4.3.0 --out dist
 ```
 
-`v4.2.0` 核心构建产物 SHA-256 校验值：
+`v4.3.0` 核心构建产物 SHA-256 校验值：
 
 ```text
-KirinSU.apk               1c400c235dd58c90c6e71f1848b6830189bb295e0358ebff381b713c9ed0149e  (11,874,416 B)
+KirinSU.apk               bdb8e10bf088d4fd8aa58030d5da44c807295589d95197e4b12fec6f8d5bb2d6  (11,886,704 B)
 probe/stage5              9f88e2c211258a29096a95ff45d780ae850f4d06676fe5cb89723723b17b8dab
 ksu/kernelsu_noh.ko       dea7ccb36696cf3e7e42def830779b196d550ca755e77c12d9e7ac4c1e1edff6
 ksu/noh_ksu_modules.sh    587f2bed35485fdb4fa3401d1738a8fdeac9cad6d3c331b02ede68de976261b2

@@ -8,7 +8,7 @@ assignees: ""
 
 ## 运行环境
 
-- 机型与固件代号（序列号请自行脱敏）：`NOH-AN01` /
+- 机型与固件代号（序列号请自行脱敏）：`NOH-AN00` / `NOH-AN01` /
 - 系统与内核版本（EMUI 版本 / Android 版本 / `uname -a` 输出）：
 - 客户端版本（如 `v3.9.3`）：
 - 运行方式：Android 客户端（KernelSU 模式 / Magisk 兼容模式） / PC 端脚本（请注明脚本编号）

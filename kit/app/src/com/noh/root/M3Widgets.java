@@ -13,7 +13,12 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextPaint;
 import android.text.TextUtils;
+import android.text.method.LinkMovementMethod;
+import android.text.style.ClickableSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -678,10 +683,33 @@ public class M3Widgets {
     }
   }
 
+  public static int linkBlue(M3Palette p) {
+    return p.isDark ? 0xFF8AB4F8 : 0xFF1A73E8;
+  }
+
+  public static SpannableStringBuilder appendBlueLink(
+      SpannableStringBuilder sb, M3Palette p, String linkText, final Runnable onClick) {
+    int start = sb.length();
+    sb.append(linkText);
+    int end = sb.length();
+    final int color = linkBlue(p);
+    sb.setSpan(new ClickableSpan() {
+      @Override public void onClick(View widget) {
+        if (onClick != null) onClick.run();
+      }
+      @Override public void updateDrawState(TextPaint ds) {
+        super.updateDrawState(ds);
+        ds.setColor(color);
+        ds.setUnderlineText(true);
+      }
+    }, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    return sb;
+  }
+
   // ---------- Material 3 Rounded Dialogs (28dp radius) ----------
   public static void showDialog(
       Context ctx, M3Palette p, String iconName, int iconTint,
-      String title, String message,
+      String title, CharSequence message,
       String negativeText, final Runnable onNegative,
       String positiveText, boolean positiveDanger, final Runnable onPositive) {
     final Dialog dlg = new Dialog(ctx);
@@ -713,7 +741,14 @@ public class M3Widgets {
       ScrollView sv = new ScrollView(ctx);
       sv.setVerticalScrollBarEnabled(true);
       TextView tvMsg = new TextView(ctx);
-      tvMsg.setText(message);
+      if (message instanceof Spanned) {
+        tvMsg.setText(message, TextView.BufferType.SPANNABLE);
+        tvMsg.setMovementMethod(LinkMovementMethod.getInstance());
+        tvMsg.setLinksClickable(true);
+        tvMsg.setHighlightColor(M3Palette.withAlpha(linkBlue(p), 38));
+      } else {
+        tvMsg.setText(message);
+      }
       tvMsg.setTextColor(p.onSurfaceVariant);
       tvMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
       tvMsg.setLineSpacing(dp(ctx, 3.5f), 1.0f);

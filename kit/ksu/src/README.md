@@ -1,10 +1,10 @@
 # KernelSU 内核模块源码说明（`kit/ksu/src/`）
 
-本目录包含面向华为 NOH-AN01（Linux `4.14.116`）定制的 KernelSU 兼容可加载内核模块（UAPI v6）源码、签名构建脚本及配套测试工具。
+本目录包含面向华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，Linux `4.14.116`）定制的 KernelSU 兼容可加载内核模块（UAPI v6）源码、签名构建脚本及配套测试工具。
 
 | 文件 | 说明 |
 |---|---|
-| `ksu_noh.c` | 模块核心实现，基于 CDY-TN00 同分支模块（`ksu_cdy.c`，UAPI v6）移植并适配 NOH-AN01 内核配置 |
+| `ksu_noh.c` | 模块核心实现，基于 CDY-TN00 同分支模块（`ksu_cdy.c`，UAPI v6）移植并适配 NOH-AN00 / NOH-AN01 内核配置 |
 | `extra.inc` | 提供 `.modinfo`、`__this_module`、`__versions` 占位段、空的 `.plt`/`.init.plt` 段及 4 KB 页对齐的 `__cfi_check` 桩，编译时与 `ksu_noh.c` 合并为单一翻译单元 |
 | `build_ksu.sh` | 自动化构建脚本，完成 `zig cc` 交叉编译、OpenSSL CMS 分离签名及 `module_signature` 尾部追加 |
 | `ksu_test.c` | 设备端接口自检工具，通过 `prctl(0xdeadbeef, ...)` 验证 `GET_VERSION`、`GET_FD` 及旧版 `ioctl` 通路 |
@@ -12,7 +12,7 @@
 
 编译完成的二进制及配套运行期资产存放于上级目录 `kit/ksu/`，包括 `kernelsu_noh.ko`、签名密钥与证书（`ksu_noh_cert.der` / `.pem` / `ksu_noh_key.pem`）、`su`、`ksud` 以及 `KernelSU_manager.apk`。
 
-## 针对 NOH-AN01 4.14.116 的关键适配
+## 针对 NOH-AN00 / NOH-AN01 4.14.116 的关键适配
 
 1. **内核结构体布局对齐**：结合华为开源 Linux `4.14.116`（baltimore）源码树与真机 `/proc/config.gz` 导出的头文件（`tools/kgen_noh/`）重新编译，确保 `task_struct`（4224 B）、`cred.security`（`0x78`）、`file.private_data`（`0x118`）及 `seccomp`（`0xa28` / `0xa30`）等关键成员偏移与运行内核严格一致。
 2. **Clang CFI 兼容**：目标内核启用严格模式 `CONFIG_CFI_CLANG=y`，模块通过 `extra.inc` 在 `.text.cfi` 段（4096 字节对齐）导出 `__cfi_check` 空返回桩以满足跨模块控制流完整性检查。

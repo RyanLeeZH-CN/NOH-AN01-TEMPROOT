@@ -30,7 +30,8 @@ public class SystemInspector {
   public static final String PKG_KSU_MANAGER = "me.weishu.kernelsu";
   public static final String PKG_HUAWEI_WEBVIEW = "com.huawei.webview";
 
-  public static final String TARGET_MODEL = "NOH-AN01";
+  public static final String[] TARGET_MODELS = new String[] { "NOH-AN00", "NOH-AN01" };
+  public static final String TARGET_MODEL = "NOH-AN00 / NOH-AN01";
   public static final String TARGET_EMUI = "EMUI 11";
   public static final String TARGET_BUILD = "11.0.0.192";
   public static final int TARGET_SDK = 29;
@@ -233,6 +234,15 @@ public class SystemInspector {
     return disp + " · Android " + Build.VERSION.RELEASE;
   }
 
+  public static boolean isSupportedModel(String model) {
+    if (model == null) return false;
+    String m = model.trim();
+    for (int i = 0; i < TARGET_MODELS.length; i++) {
+      if (TARGET_MODELS[i].equalsIgnoreCase(m)) return true;
+    }
+    return false;
+  }
+
   public static TargetCheck checkTargetCompatibility() {
     TargetCheck tc = new TargetCheck();
     String model = Build.MODEL == null ? "" : Build.MODEL.trim();
@@ -246,7 +256,7 @@ public class SystemInspector {
         + " (API " + Build.VERSION.SDK_INT + ")";
     tc.actualKernel = procVer.length() > 0 ? kernelFullText() : ("Linux " + kShort);
 
-    tc.modelMatch = TARGET_MODEL.equals(model);
+    tc.modelMatch = isSupportedModel(model);
     tc.systemMatch = (Build.VERSION.SDK_INT == TARGET_SDK)
         && TARGET_EMUI.equals(emui)
         && disp.contains(TARGET_BUILD);
@@ -306,12 +316,21 @@ public class SystemInspector {
     return "arm64-v8a";
   }
 
+  public static String appVersionName(Context ctx) {
+    try {
+      PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+      return pi.versionName == null ? "4.3.0" : pi.versionName;
+    } catch (Throwable t) {
+      return "4.3.0";
+    }
+  }
+
   public static String appVersionLabel(Context ctx) {
     try {
       PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
       return pi.versionName + " (" + pi.versionCode + ")";
     } catch (Throwable t) {
-      return "4.0.0 (16)";
+      return "4.3.0 (19)";
     }
   }
 

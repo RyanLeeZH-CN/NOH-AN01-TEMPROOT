@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================================
-# 构建 KirinSU APK（NOH-AN01 / Android 10 / Material 3）
+# 构建 KirinSU APK（NOH-AN00 / NOH-AN01 · Android 10 · Material 3）
 # 需要：JDK 8+（javac/jar）、Android SDK build-tools（d8/aapt2/zipalign/apksigner）、
 #       Android platform android.jar；在 Windows MSYS/bash 下测试。
 # 可通过环境变量覆盖工具路径：

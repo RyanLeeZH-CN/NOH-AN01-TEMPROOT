@@ -1,7 +1,7 @@
-/* target_pack.h — NOH-AN01 / Kirin 9000 / Linux 4.14.116 目标参数包
+/* target_pack.h — NOH-AN00 / NOH-AN01 · Kirin 9000 · Linux 4.14.116 目标参数包
  *
  * 内核: 4.14.116 (android@localhost) (clang 9.0.3) #1 SMP PREEMPT Mon Nov 8 21:19:59 CST 2021
- * 设备: NOH-AN01, EMUI 11.0.0.192, Android 10 (SDK 29)
+ * 设备: NOH-AN00 / NOH-AN01, EMUI 11.0.0.192, Android 10 (SDK 29)
  * 校验: /proc/config.gz sha256 = 005f32812e59a6f34fa1ab516d061926c74ff13d879a5f27c0369632e7031f2c
  *
  * 所有 *_OFF 都是相对 _text 的偏移（link _text = 0xffffff8008080000）。

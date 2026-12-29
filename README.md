@@ -2,17 +2,17 @@
 
 **English** | [简体中文](README_CN.md)
 
-A non-persistent root research toolkit targeting the Huawei Mate 40 Pro (`NOH-AN01`, Kirin 9000 / EMUI `11.0.0.192` / Android 10 / Linux `4.14.116`). It integrates a standalone Material Design 3 Android management client, a KernelSU-compatible loadable kernel module (LKM) built against the target kernel configuration, and Windows PowerShell host scripts over ADB. All runtime modifications reside strictly in volatile memory for a single boot cycle—rebooting restores the stock system state without unlocking the bootloader, flashing partitions, or altering Verified Boot status.
+A non-persistent root research toolkit targeting the Huawei Mate 40 Pro (`NOH-AN00` / `NOH-AN01`, Kirin 9000 / EMUI `11.0.0.192` / Android 10 / Linux `4.14.116`). It integrates a standalone Material Design 3 Android management client, a KernelSU-compatible loadable kernel module (LKM) built against the target kernel configuration, and Windows PowerShell host scripts over ADB. All runtime modifications reside strictly in volatile memory for a single boot cycle—rebooting restores the stock system state without unlocking the bootloader, flashing partitions, or altering Verified Boot status.
 
 ![Platform](https://img.shields.io/badge/platform-Android%2010%20(EMUI%2011)-blue)
-![Device](https://img.shields.io/badge/device-HUAWEI%20NOH--AN01-cf0a2c)
+![Device](https://img.shields.io/badge/device-HUAWEI%20NOH--AN00%20%2F%20NOH--AN01-cf0a2c)
 ![Kernel](https://img.shields.io/badge/kernel-4.14.116-orange)
-![App](https://img.shields.io/badge/app-v4.2.0-success)
+![App](https://img.shields.io/badge/app-v4.3.0-success)
 ![Author](https://img.shields.io/badge/author-CoolApk%40HuyaObserver-395ba9)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 > [!WARNING]
-> **For security research and authorized test hardware only.** Runtime execution is sensitive to kernel concurrency timing and may trigger kernel panics, automatic reboots, or loss of unsaved data. Read [`DISCLAIMER.md`](DISCLAIMER.md) carefully before use. Verified exclusively on Huawei `NOH-AN01` (`EMUI 11.0.0.192`, kernel `4.14.116 #1 SMP PREEMPT Mon Nov 8 21:19:59 CST 2021`). Do not run on other device models or firmware builds.
+> **For security research and authorized test hardware only.** Runtime execution is sensitive to kernel concurrency timing and may trigger kernel panics, automatic reboots, or loss of unsaved data. Read [`DISCLAIMER.md`](DISCLAIMER.md) carefully before use. Verified exclusively on Huawei Mate 40 Pro (`NOH-AN00` / `NOH-AN01`, `EMUI 11.0.0.192`, kernel `4.14.116 #1 SMP PREEMPT Mon Nov 8 21:19:59 CST 2021`). Do not run on other device models or firmware builds.
 
 ---
 
@@ -20,7 +20,7 @@ A non-persistent root research toolkit targeting the Huawei Mate 40 Pro (`NOH-AN
 
 | Component | Description |
 |---|---|
-| **Android Client (Recommended)** | `KirinSU.apk` (**KirinSU** `v4.2.0`, Material Design 3), standalone on-device deployment without a PC. Features bilingual English/Chinese UI switching, swipeable 4-tab navigation (Home / Modules / Terminal / Device) with M3 motion & loading animations, Light/Dark & 4 Material You color palettes, automatic target system/kernel compatibility check with mismatch warnings, live 5-step exploit progress tracking, automatic clean-miss retry (up to 3 attempts) with same-boot poison guard (`POISON_SAME_BOOT`), KernelSU module toggles, Root Toolbox, quick command chips, diagnostic archive export, and top-bar About / Language / Power controls. |
+| **Android Client (Recommended)** | `KirinSU.apk` (**KirinSU** `v4.3.0`, Material Design 3), standalone on-device deployment without a PC. Features bilingual English/Chinese UI switching, swipeable 4-tab navigation (Home / Modules / Terminal / Device) with M3 motion & loading animations, Light/Dark & 4 Material You color palettes, automatic target model (`NOH-AN00` / `NOH-AN01`) / system / kernel compatibility check with mismatch warnings, live 5-step exploit progress tracking, automatic clean-miss retry (up to 3 attempts) with same-boot poison guard (`POISON_SAME_BOOT`), KernelSU module toggles, Root Toolbox, quick command chips, diagnostic archive export, and top-bar About (with GitHub Release update checker) / Language / Power controls. |
 | **KernelSU Mode** | Loads `kernelsu_noh.ko` compiled against the target `4.14.116` configuration (compatible with Clang CFI, `MODVERSIONS`, and `MODULE_SIG_FORCE`), paired with KernelSU Manager `v3.1.0` (build `32302`, UAPI v6) for full superuser and module management. Supports persistent allowlists across reboots (`.allowlist`), automated module activation (`ksud`, LSPosed, Zygisk Next), and soft reboots that preserve kernel state. |
 | **Magisk-Compatible Mode** | Exposes a global `/system/bin/su` binary and `/data/adb` layout via a background Unix domain socket daemon and `overlayfs`. Provided as a userspace fallback without kernel-level module hooks. |
 | **Host PowerShell Scripts** | `kit/1-体检.ps1` through `kit/9-收集日志.ps1`, automating read-only environment checks, stage-by-stage verification, mode deployment, remote command execution, and log collection over `adb`. |
@@ -34,7 +34,7 @@ A non-persistent root research toolkit targeting the Huawei Mate 40 Pro (`NOH-AN
 ### Option 1: Android Client (Recommended)
 
 1. Download `KirinSU.apk` from [Releases](../../releases) (or use [`kit/KirinSU.apk`](kit/KirinSU.apk) in the repository) and install it locally or via `adb install -r KirinSU.apk`.
-2. Launch the app and keep the screen awake in the foreground (the client automatically follows your device language and can be switched between English and Simplified Chinese anytime via the top-bar globe icon). The Home dashboard automatically verifies target kernel (`Linux 4.14.116`) and firmware (`EMUI 11.0.0.192`) compatibility and displays a warning dialog if a mismatch is detected.
+2. Launch the app and keep the screen awake in the foreground (the client automatically follows your device language and can be switched between English and Simplified Chinese anytime via the top-bar globe icon). The Home dashboard automatically verifies target model (`NOH-AN00` / `NOH-AN01`), kernel (`Linux 4.14.116`), and firmware (`EMUI 11.0.0.192`) compatibility and displays a warning dialog if a mismatch is detected.
 3. Keep the default **KernelSU Mode** selected and tap **Activate KernelSU Mode**, then wait approximately 15–45 seconds while tracking live 5-step progress.
    - Waiting at least 60 seconds after cold boot improves timing stability.
    - If a timing miss causes a kernel panic, the device will automatically reboot within 40–60 seconds; reopen the app after boot and run again.
@@ -74,14 +74,14 @@ NOH-AN01-TempRoot/
 ├─ kit/                          # Distributable release toolkit
 │  ├─ 1-体检.ps1 … 9-收集日志.ps1
 │  ├─ 说明.md                    # Detailed Chinese manual and troubleshooting matrix
-│  ├─ KirinSU.apk                # Prebuilt KirinSU Android client (v4.2.0, versionCode 18)
+│  ├─ KirinSU.apk                # Prebuilt KirinSU Android client (v4.3.0, versionCode 19)
 │  ├─ app/                       # Android client source code, manifest, resources, and build script
 │  ├─ ksu/                       # KernelSU runtime assets, activation scripts, and LKM sources (src/)
 │  ├─ probe/                     # Native C sources and static binaries for on-device execution
 │  └─ dev/                       # Target kernel offset headers, configuration files, and kallsyms table
 ├─ docs/
 │  ├─ DESIGN.md                  # System architecture and implementation details
-│  ├─ TARGET.md                  # Verified NOH-AN01 4.14.116 symbol offsets, struct layouts, and memory map
+│  ├─ TARGET.md                  # Verified NOH-AN00 / NOH-AN01 4.14.116 symbol offsets, struct layouts, and memory map
 │  ├─ BUILDING.md                # Instructions for building the client, LKM, native binaries, and release archives
 │  ├─ 5.10-方案对比评估.md       # Technical comparison & trade-off evaluation against Linux 5.10 approaches
 │  ├─ noh_an01_4.14.116_target.conf
@@ -98,7 +98,7 @@ NOH-AN01-TempRoot/
 
 The runtime stack consists of four layers:
 
-1. **Strict Firmware Gatekeeper**: Validates model (`NOH-AN01`), firmware (`EMUI 11.0.0.192`), `uname -r` (`4.14.116`), build timestamp (`Mon Nov 8 21:19:59 CST 2021`), and kernel configuration invariants on startup, warning in the UI and aborting cleanly in native code on any mismatch (`CONFIG_PANIC_ON_OOPS=y`).
+1. **Strict Firmware Gatekeeper**: Validates model (`NOH-AN00` / `NOH-AN01`), firmware (`EMUI 11.0.0.192`), `uname -r` (`4.14.116`), build timestamp (`Mon Nov 8 21:19:59 CST 2021`), and kernel configuration invariants on startup, warning in the UI and aborting cleanly in native code on any mismatch (`CONFIG_PANIC_ON_OOPS=y`).
 2. **Core Agent & Resident Daemon (`stage5`)**: Establishes a privileged runtime context and spawns a detached Unix domain socket command service (`/data/local/tmp/noh_root.sock`) while holding critical kernel-referenced pages in memory for the remainder of the boot session.
 3. **Userspace Exposure (`nohsu` / `magisk_mount`)**: Provides a standard `su`-compatible CLI client and optional `overlayfs` mounting over `/system/bin` inside the `init` mount namespace.
 4. **KernelSU LKM & Module Lifecycle (`kernelsu_noh.ko` / `noh_ksu_modules.sh`)**: Implements UAPI v6 management interfaces, lockless page-table walks for `sucompat` on cold COW pages, FBE-compatible `.allowlist` persistence using `init`'s session keyring, and multi-stage `ksud` / LSPosed / Zygisk Next activation with userspace soft-reboot support.
@@ -140,13 +140,13 @@ GitHub Releases provide prepackaged archives (`NOH-AN01-Kit-<tag>.zip` and `.tar
 Pushing a version tag triggers [`.github/workflows/release.yml`](.github/workflows/release.yml) to build and publish release artifacts automatically. To reproduce the release bundle locally:
 
 ```bash
-python3 tools/make_release_zip.py --tag v4.2.0 --out dist
+python3 tools/make_release_zip.py --tag v4.3.0 --out dist
 ```
 
-SHA-256 checksums for core `v4.2.0` artifacts:
+SHA-256 checksums for core `v4.3.0` artifacts:
 
 ```text
-KirinSU.apk               1c400c235dd58c90c6e71f1848b6830189bb295e0358ebff381b713c9ed0149e  (11,874,416 B)
+KirinSU.apk               bdb8e10bf088d4fd8aa58030d5da44c807295589d95197e4b12fec6f8d5bb2d6  (11,886,704 B)
 probe/stage5              9f88e2c211258a29096a95ff45d780ae850f4d06676fe5cb89723723b17b8dab
 ksu/kernelsu_noh.ko       dea7ccb36696cf3e7e42def830779b196d550ca755e77c12d9e7ac4c1e1edff6
 ksu/noh_ksu_modules.sh    587f2bed35485fdb4fa3401d1738a8fdeac9cad6d3c331b02ede68de976261b2

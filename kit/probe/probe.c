@@ -1,4 +1,4 @@
-// noh_an01_probe.c - NOH-AN01 (4.14.116) 只读体检程序
+// noh_an01_probe.c - NOH-AN00 / NOH-AN01 (4.14.116) 只读体检程序
 // 只做读取与查询，不修改系统、不提权、不触发任何内核漏洞。
 // 输出写入 /data/local/tmp/noh_an01_probe_report.txt 并打印到屏幕。
 #define _GNU_SOURCE
@@ -118,7 +118,7 @@ int main(int argc, char **argv){
     const char *rp = (argc>1)? argv[1] : "/data/local/tmp/noh_an01_probe_report.txt";
     R = fopen(rp, "w");
     if(!R) R = stdout;
-    out("================ NOH-AN01 4.14.116 体检报告 ================\n");
+    out("================ NOH-AN00 / NOH-AN01 4.14.116 体检报告 ================\n");
     time_t t=time(NULL); out("生成时间: %s", ctime(&t));
 
     /* 1. 身份门禁 */

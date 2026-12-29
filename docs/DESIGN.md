@@ -1,4 +1,4 @@
-# 架构与实现说明（NOH-AN01 / Kirin 9000 / Linux 4.14.116）
+# 架构与实现说明（NOH-AN00 / NOH-AN01 · Kirin 9000 · Linux 4.14.116）
 
 本文档阐述本项目的整体软件架构、各阶段工程设计及关键兼容性细节，供维护与二次开发参考。目标固件的符号地址、结构体偏移与编译配置汇总于 [`TARGET.md`](TARGET.md)，源码编译流程详见 [`BUILDING.md`](BUILDING.md)。
 
@@ -6,7 +6,7 @@
 
 ## 1. 设计目标与交付形态
 
-**设计目标**：面向华为 Mate 40 Pro（`NOH-AN01` / Kirin 9000 / `EMUI 11.0.0.192` / Android 10 / Linux `4.14.116`）提供仅在单次启动周期内驻留的临时管理方案——设备重启后即完全还原，无需解锁 Bootloader 或刷写系统分区，亦不改变 Verified Boot 状态。
+**设计目标**：面向华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，Kirin 9000 / `EMUI 11.0.0.192` / Android 10 / Linux `4.14.116`）提供仅在单次启动周期内驻留的临时管理方案——设备重启后即完全还原，无需解锁 Bootloader 或刷写系统分区，亦不改变 Verified Boot 状态。
 
 ### 1.1 组件交付形态
 
@@ -250,7 +250,7 @@ kwrite 替换为 session_keyring → `init_module(ko)` → **立即 kwrite 还�
   否则 mount 等 syscall 直接 SIGSYS。`NOH_APP=1` 跳过依赖 setgroups/chmod 的诊断块。
 - **失败分型与自动重试**：客户端在日志检出 `stage5 FAIL` / `stage5 end` 且无不确定状态时，自动重新拉起 `noh_agent`（每次激活最多 3 次尝试，单次超时 120s），避免干净未命中后需要用户手动再点；日志出现 `POISON_SAME_BOOT` 或 `hijack state unconfirmed` 时判定为不可重试，直接提示重启手机。
 - **同 boot 毒守卫**：`stage5` 在 `(hijacked && !restored)` 或 `!safe_exit`（将保活）时把当前 `boot_id` 写入日志同目录的 `.noh_ashmem_fops_poison`（App 为 `files/`，脚本为 `/data/local/tmp/`）；下次启动若 `boot_id` 相同则立即输出 `POISON_SAME_BOOT` + `stage5 FAIL` + `stage5 end` 并返回 12，不触碰内核（重启后 `boot_id` 变化自动失效）。
-- **界面与交互实现**：采用 Material Design 3（KirinSU v4.2.0，支持跟随系统/浅色/深色与 4 套 Material You 种子色）、中英双语实时切换、可左右滑动切换的四页签底部导航（主页 / 模块 / 终端 / 设备）、M3 动效与顶栏不定长加载条、目标机型/EMUI/内核一致性自动检查与告警、顶栏「关于 / 语言 / 电源（未 Root 置灰）」控制项、KernelSU 模块开关与实用工具箱、终端快捷命令以及诊断归档导出（激活态调用 `noh_softreboot_log.sh` 生成 `.tgz` 并通过 SAF 保存，未激活态回退导出纯文本）。界面运行日志同步写入 `files/noh_ui.log`（超过 400 KB 自动滚动截断）。
+- **界面与交互实现**：采用 Material Design 3（KirinSU v4.3.0，支持跟随系统/浅色/深色与 4 套 Material You 种子色）、中英双语实时切换、可左右滑动切换的四页签底部导航（主页 / 模块 / 终端 / 设备）、M3 动效与顶栏不定长加载条、目标机型（`NOH-AN00` / `NOH-AN01`）/EMUI/内核一致性自动检查与告警、顶栏「关于（内置 GitHub Release 检查更新）/ 语言 / 电源（未 Root 置灰）」控制项、KernelSU 模块开关与实用工具箱、终端快捷命令以及诊断归档导出（激活态调用 `noh_softreboot_log.sh` 生成 `.tgz` 并通过 SAF 保存，未激活态回退导出纯文本）。界面运行日志同步写入 `files/noh_ui.log`（超过 400 KB 自动滚动截断）。
 - **生命周期注意事项**：激活后严禁强行停止客户端或终止代理进程；升级客户端 APK 须在冷启动未激活状态下执行，否则覆盖安装时系统终止应用进程将连带引发设备重启。
 
 ### 2.13 诊断日志归档（`noh_softreboot_log.sh` / `9-收集日志.ps1`）
@@ -282,7 +282,7 @@ kwrite 替换为 session_keyring → `init_module(ko)` → **立即 kwrite 还�
 
 ---
 
-## 4. 验证结论摘要（真机 NOH-AN01 / EMUI 11.0.0.192 / 4.14.116）
+## 4. 验证结论摘要（真机 NOH-AN00 / NOH-AN01 · EMUI 11.0.0.192 · 4.14.116）
 
 - 阶段 1 tracefs slide 泄漏与 PRFM 侧信道在两/三个不同 boot 上结果一致、与已知符号核对通过；
 - 阶段 2 KernelSnitch 稳定泄漏 `mm_struct` 并经交叉验证；

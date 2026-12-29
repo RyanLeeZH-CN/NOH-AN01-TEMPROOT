@@ -158,7 +158,7 @@ def main():
         f.write("1. **手机端直接使用（推荐）**：下载并安装 `KirinSU-%s.apk`（若旧版已激活 Root，请**先重启手机**再覆盖安装）。\n" % tag)
         f.write("2. 打开 **KirinSU** 并保持屏幕常亮在前台，点击 **「一键激活 KernelSU 模式」**，等待约 15–45 秒完成激活。\n")
         f.write("3. **电脑端脚本工具包（可选）**：如需通过电脑一键执行或收集日志，可下载解压 `NOH-AN01-Kit-%s.zip`（详见包内 `说明.md`）。\n\n" % tag)
-        f.write("> **提示**：仅适用于华为 Mate 40 Pro（`NOH-AN01`，`EMUI 11.0.0.192`）。本工具为临时 Root，重启手机即完全恢复原状；激活过程中偶发自动重启属正常现象，开机后重试即可。文件校验值见附件 `SHA256SUMS.txt`。\n")
+        f.write("> **提示**：适用于华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，`EMUI 11.0.0.192`，Linux `4.14.116`）。本工具为临时 Root，重启手机即完全恢复原状；激活过程中偶发自动重启属正常现象，开机后重试即可。文件校验值见附件 `SHA256SUMS.txt`。\n")
 
     files = [base + ".zip", base + ".tar.gz", os.path.basename(apk_out), "RELEASE_NOTES.md"]
     lines = []

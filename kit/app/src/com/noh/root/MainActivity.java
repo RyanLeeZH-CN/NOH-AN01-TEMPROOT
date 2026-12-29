@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.transition.Fade;
 import android.transition.TransitionManager;
@@ -89,6 +90,7 @@ public class MainActivity extends Activity {
   String busyLastLine = "";
   boolean commandBusy = false;
   boolean exporting = false;
+  boolean checkingUpdate = false;
   boolean announced = false;
   boolean compatWarnShown = false;
   boolean pendingSoftReboot = false;
@@ -1971,40 +1973,175 @@ public class MainActivity extends Activity {
   }
 
   void showAboutDialog() {
-    String msg = en
-        ? ("Version: KirinSU " + SystemInspector.appVersionLabel(this) + " (Material 3)\n"
-            + "Author: " + AUTHOR_NAME + "\n"
-            + "GitHub Source:\n" + GITHUB_REPO_URL + "\n\n"
-            + "Single-boot temporary root client for HUAWEI Mate 40 Pro (NOH-AN01 / EMUI 11.0.0.192 / Linux 4.14.116).\n"
-            + "• Exploit Chain: CVE-2026-43499 (GhostLock) + KernelSnitch\n"
-            + "• Kernel Module: kernelsu_noh.ko (UAPI 6 · v32302 · .allowlist persistence)\n"
-            + "• Safety Note: Reboot restores stock state without altering Verified Boot or system partitions.\n"
-            + "• License: MIT License (third-party components under GPL-3.0)")
-        : ("版本：KirinSU " + SystemInspector.appVersionLabel(this) + " (Material 3)\n"
-            + "作者：" + AUTHOR_NAME + "\n"
-            + "GitHub 开源仓库：\n" + GITHUB_REPO_URL + "\n\n"
-            + "面向华为 Mate 40 Pro (NOH-AN01 / EMUI 11.0.0.192 / Linux 4.14.116) 的单次启动临时 Root 管理端。\n"
-            + "• 利用链：CVE-2026-43499 (GhostLock) + KernelSnitch\n"
-            + "• 内核模块：kernelsu_noh.ko (UAPI 6 · v32302 · .allowlist 持久化)\n"
-            + "• 安全提示：重启后系统自动恢复原样，不修改 Verified Boot 或系统分区。\n"
-            + "• 开源协议：MIT License（第三方组件遵循 GPL-3.0）");
+    SpannableStringBuilder msg = new SpannableStringBuilder();
+    if (en) {
+      msg.append("Version: KirinSU ").append(SystemInspector.appVersionLabel(this)).append(" (Material 3)\n")
+          .append("Author: ").append(AUTHOR_NAME).append("\n")
+          .append("GitHub Source:\n");
+      M3Widgets.appendBlueLink(msg, palette, GITHUB_REPO_URL, new Runnable() {
+        public void run() { openUrl(GITHUB_REPO_URL); }
+      });
+      msg.append("\n\nSingle-boot temporary root client for HUAWEI Mate 40 Pro (NOH-AN00 / NOH-AN01 · EMUI 11.0.0.192 · Linux 4.14.116).\n")
+          .append("• Exploit Chain: CVE-2026-43499 (GhostLock) + KernelSnitch\n")
+          .append("• License: MIT License (third-party components under GPL-3.0)");
+    } else {
+      msg.append("版本：KirinSU ").append(SystemInspector.appVersionLabel(this)).append(" (Material 3)\n")
+          .append("作者：").append(AUTHOR_NAME).append("\n")
+          .append("GitHub 开源仓库：\n");
+      M3Widgets.appendBlueLink(msg, palette, GITHUB_REPO_URL, new Runnable() {
+        public void run() { openUrl(GITHUB_REPO_URL); }
+      });
+      msg.append("\n\n面向华为 Mate 40 Pro (NOH-AN00 / NOH-AN01 · EMUI 11.0.0.192 · Linux 4.14.116) 的单次启动临时 Root 管理端。\n")
+          .append("• 利用链：CVE-2026-43499 (GhostLock) + KernelSnitch\n")
+          .append("• 开源协议：MIT License（第三方组件遵循 GPL-3.0）");
+    }
     M3Widgets.showDialog(this, palette, "ic_info", palette.primary,
         tr("关于 KirinSU", "About KirinSU"), msg,
         tr("关闭", "Close"), null,
-        tr("访问 GitHub 源", "Open GitHub"), false, new Runnable() {
-          public void run() { openGithubRepo(); }
+        tr("检查更新", "Check for Updates"), false, new Runnable() {
+          public void run() { checkForUpdates(); }
         });
   }
 
-  void openGithubRepo() {
+  void openUrl(String url) {
     try {
-      Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL));
+      Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
       it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
       startActivity(it);
     } catch (Throwable t) {
-      copyText("GitHub URL", GITHUB_REPO_URL);
-      Toast.makeText(this, tr("未找到浏览器，已复制 GitHub 链接", "No browser found; GitHub link copied"), Toast.LENGTH_LONG).show();
+      copyText("URL", url);
+      Toast.makeText(this, tr("未找到浏览器，已复制链接", "No browser found; link copied"), Toast.LENGTH_LONG).show();
     }
+  }
+
+  void openGithubRepo() {
+    openUrl(GITHUB_REPO_URL);
+  }
+
+  void checkForUpdates() {
+    if (checkingUpdate) {
+      Toast.makeText(this, tr("正在检查更新，请稍候…", "Checking for updates…"), Toast.LENGTH_SHORT).show();
+      return;
+    }
+    checkingUpdate = true;
+    beginLoading();
+    Toast.makeText(this,
+        tr("正在检查 GitHub Release 更新…", "Checking GitHub Releases…"),
+        Toast.LENGTH_SHORT).show();
+    final String curVer = SystemInspector.appVersionName(this);
+    new Thread(new Runnable() { public void run() {
+      UpdateChecker.ReleaseInfo info = null;
+      Throwable err = null;
+      try {
+        info = UpdateChecker.fetchLatest(curVer);
+      } catch (Throwable t) {
+        err = t;
+      }
+      final UpdateChecker.ReleaseInfo fInfo = info;
+      final Throwable fErr = err;
+      ui.post(new Runnable() { public void run() {
+        checkingUpdate = false;
+        endLoading();
+        if (isFinishing() || isDestroyed()) return;
+        if (fErr != null || fInfo == null) {
+          showUpdateErrorDialog(fErr);
+        } else if (fInfo.hasUpdate) {
+          showUpdateAvailableDialog(curVer, fInfo);
+        } else {
+          showUpToDateDialog(curVer, fInfo);
+        }
+      }});
+    }}).start();
+  }
+
+  void showUpdateAvailableDialog(String curVer, final UpdateChecker.ReleaseInfo info) {
+    SpannableStringBuilder msg = new SpannableStringBuilder();
+    String sizeStr = info.apkSizeBytes > 0L
+        ? String.format(Locale.US, " · %.1f MB", info.apkSizeBytes / 1024.0 / 1024.0)
+        : "";
+    String dateStr = info.publishedDate.length() > 0 ? (" (" + info.publishedDate + ")") : "";
+    if (en) {
+      msg.append("Installed: KirinSU v").append(curVer).append("\n")
+          .append("Latest Release: ").append(info.tagName).append(dateStr).append(sizeStr).append("\n");
+      if (envSnap != null && envSnap.rooted) {
+        msg.append("\n⚠ Temporary root is active. Reboot the device before installing the new APK.\n");
+      }
+      if (info.body.length() > 0) {
+        msg.append("\n").append(info.body).append("\n");
+      }
+      msg.append("\nRelease Page:\n");
+    } else {
+      msg.append("当前版本：KirinSU v").append(curVer).append("\n")
+          .append("最新版本：").append(info.tagName).append(dateStr).append(sizeStr).append("\n");
+      if (envSnap != null && envSnap.rooted) {
+        msg.append("\n⚠ 当前已激活临时 Root，下载后请先完整重启手机再覆盖安装，避免直接触发重启。\n");
+      }
+      if (info.body.length() > 0) {
+        msg.append("\n").append(info.body).append("\n");
+      }
+      msg.append("\n发布页面：\n");
+    }
+    M3Widgets.appendBlueLink(msg, palette, info.htmlUrl, new Runnable() {
+      public void run() { openUrl(info.htmlUrl); }
+    });
+    final String targetUrl = info.apkDownloadUrl.length() > 0 ? info.apkDownloadUrl : info.htmlUrl;
+    String posLabel = info.apkDownloadUrl.length() > 0
+        ? tr("下载新版 APK", "Download APK")
+        : tr("前往下载", "Open Release");
+    M3Widgets.showDialog(this, palette, "ic_download", palette.primary,
+        tr("发现新版本 " + info.tagName, "Update Available: " + info.tagName), msg,
+        tr("稍后", "Later"), null,
+        posLabel, false, new Runnable() {
+          public void run() { openUrl(targetUrl); }
+        });
+  }
+
+  void showUpToDateDialog(String curVer, final UpdateChecker.ReleaseInfo info) {
+    SpannableStringBuilder msg = new SpannableStringBuilder();
+    String dateStr = info.publishedDate.length() > 0 ? (" (" + info.publishedDate + ")") : "";
+    if (en) {
+      msg.append("Installed: KirinSU v").append(curVer).append("\n")
+          .append("Latest GitHub Release: ").append(info.tagName).append(dateStr).append("\n\n")
+          .append("You are already running the latest version.\n\n")
+          .append("GitHub Releases:\n");
+    } else {
+      msg.append("当前版本：KirinSU v").append(curVer).append("\n")
+          .append("GitHub 最新版本：").append(info.tagName).append(dateStr).append("\n\n")
+          .append("当前已是最新版本，无需更新。\n\n")
+          .append("GitHub Releases：\n");
+    }
+    M3Widgets.appendBlueLink(msg, palette, info.htmlUrl, new Runnable() {
+      public void run() { openUrl(info.htmlUrl); }
+    });
+    M3Widgets.showDialog(this, palette, "ic_check", palette.success,
+        tr("当前已是最新版本", "Up to Date"), msg,
+        null, null,
+        tr("确定", "OK"), false, null);
+  }
+
+  void showUpdateErrorDialog(Throwable err) {
+    String errDetail = err == null
+        ? tr("未知错误", "Unknown error")
+        : (err.getClass().getSimpleName() + (err.getMessage() != null ? (": " + err.getMessage()) : ""));
+    SpannableStringBuilder msg = new SpannableStringBuilder();
+    if (en) {
+      msg.append("Could not reach GitHub Releases. Please check your network connection or try again later.\n\n")
+          .append("Details: ").append(errDetail).append("\n\n")
+          .append("You can also check manually:\n");
+    } else {
+      msg.append("无法连接 GitHub Release 接口，请检查网络连接或稍后重试。\n\n")
+          .append("错误信息：").append(errDetail).append("\n\n")
+          .append("也可以通过浏览器手动查看发布页：\n");
+    }
+    M3Widgets.appendBlueLink(msg, palette, UpdateChecker.RELEASES_PAGE_URL, new Runnable() {
+      public void run() { openUrl(UpdateChecker.RELEASES_PAGE_URL); }
+    });
+    M3Widgets.showDialog(this, palette, "ic_warning", palette.warning,
+        tr("检查更新失败", "Update Check Failed"), msg,
+        tr("关闭", "Close"), null,
+        tr("浏览器查看", "Open Releases"), false, new Runnable() {
+          public void run() { openUrl(UpdateChecker.RELEASES_PAGE_URL); }
+        });
   }
 
   void showTargetMismatchDialog(SystemInspector.TargetCheck tc, final boolean allowForceContinue) {
