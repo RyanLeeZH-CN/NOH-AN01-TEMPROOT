@@ -9,6 +9,7 @@ kit/app/KirinSU.apk
 Thumbs.db
 *.swp
 *.tmp
+*.rar
 __pycache__/
 *.pyc
 

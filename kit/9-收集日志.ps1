@@ -5,7 +5,7 @@
 # 用法：手机连电脑（USB 调试已授权）→ 双击本文件；
 # 产物：本目录 报告\noh_log_<时间>.tgz —— 让用户把这 1 个文件发回来即可。
 # 说明：本脚本内嵌了设备端采集脚本，可单独发送运行（只需要 adb）；
-#       若上级目录存在 NOH-AN01-Kit\ksu\noh_softreboot_log.sh，则优先使用该外部文件。
+#       若当前目录存在 ksu\noh_softreboot_log.sh，则优先使用该外部文件。
 param([string]$Serial = "")
 
 $ErrorActionPreference = "Continue"
@@ -339,8 +339,7 @@ exit 0
 $collectorText = $collectorEmbedded
 foreach ($ext in @(
     (Join-Path $kit "ksu\noh_softreboot_log.sh"),
-    (Join-Path $kit "noh_ksu_softreboot_log.sh"),
-    (Join-Path $kit "NOH-AN01-Kit\ksu\noh_softreboot_log.sh")
+    (Join-Path $kit "noh_ksu_softreboot_log.sh")
   )) {
   if (Test-Path $ext) {
     try { $collectorText = [IO.File]::ReadAllText($ext); break } catch { }
@@ -386,8 +385,7 @@ function Invoke-RootCollector {
   $nohsu = $null
   foreach ($p in @(
       (Join-Path $kit "probe\nohsu"),
-      (Join-Path $kit "nohsu"),
-      (Join-Path $kit "NOH-AN01-Kit\probe\nohsu")
+      (Join-Path $kit "nohsu")
     )) {
     if (Test-Path $p) { $nohsu = $p; break }
   }
@@ -409,6 +407,14 @@ function Invoke-RootCollector {
   try { $r3 = (& $adb -s $Serial shell ("/system/bin/su -c '" + $shCmd + "'") 2>&1 | Out-String) } catch { $r3 = "" }
   if ($r3 -match "COLLECT_DONE") { return $r3 }
   if ($best.Trim() -eq "" -and $r3.Trim() -ne "") { $best = $r3 }
+
+  # 4) /vendor/bin/su 与 /debug_ramdisk/su（永久 Root · Magisk live-boot 模式）
+  foreach ($msu in @("/vendor/bin/su", "/debug_ramdisk/su")) {
+    $rm = ""
+    try { $rm = (& $adb -s $Serial shell ($msu + " -c '" + $shCmd + "'") 2>&1 | Out-String) } catch { $rm = "" }
+    if ($rm -match "COLLECT_DONE") { return $rm }
+    if ($best.Trim() -eq "" -and $rm.Trim() -ne "") { $best = $rm }
+  }
   return $best
 }
 
@@ -485,9 +491,10 @@ if ($rootOut -match "COLLECT_DONE") {
   Save-ShellLog "02_ps.txt" "ps -A"
   Save-ShellLog "03_ksumod.out.txt" "cat /data/local/tmp/.ksumod.out 2>&1"
   Save-ShellLog "04_tmp_listing.txt" "ls -la /data/local/tmp 2>&1"
+  Save-ShellLog "04b_permroot_boot.log.txt" "cat /data/adb/noh/boot.log 2>&1"
   Save-ShellLog "05_logcat_all.txt" "logcat -b all -d -v threadtime"
   Save-ShellLog "05b_logcat_crash.txt" "logcat -b crash -d -v threadtime"
-  Save-ShellLog "06_package.txt" "dumpsys package com.noh.root | grep -E 'versionName|versionCode'; dumpsys package me.weishu.kernelsu | grep -E 'versionName|versionCode'"
+  Save-ShellLog "06_package.txt" "dumpsys package com.noh.root | grep -E 'versionName|versionCode'; dumpsys package me.weishu.kernelsu | grep -E 'versionName|versionCode'; dumpsys package com.topjohnwu.magisk | grep -E 'versionName|versionCode'"
   $zipPath = Join-Path $outDir ("noh_shell_log_" + $stamp + ".zip")
   try { Compress-Archive -Path $sd -DestinationPath $zipPath -Force } catch { Say ("打包失败: " + $_.Exception.Message) "Red" }
   if (Test-Path $zipPath) {

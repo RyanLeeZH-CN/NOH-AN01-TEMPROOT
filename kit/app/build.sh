@@ -30,6 +30,17 @@ cp ../ksu/KernelSU_manager.apk assets/KernelSU_manager.apk
 cp ../ksu/noh_ksu_modules.sh assets/noh_ksu_modules.sh
 cp ../ksu/noh_softreboot_log.sh assets/noh_softreboot_log.sh
 
+# FEC 永久 Root 资产（来自 ../permroot）
+FEC=../permroot
+rm -rf assets/fec
+mkdir -p assets/fec
+cp "$FEC/boot.sh" assets/fec/boot.sh
+cp "$FEC/magisk_live_boot.sh" assets/fec/magisk_live_boot.sh
+for f in magisk magisk32 magiskboot magiskinit magiskpolicy busybox; do cp "$FEC/$f" "assets/fec/$f"; done
+for f in addon.d.sh app_functions.sh boot_patch.sh module_installer.sh uninstaller.sh util_functions.sh; do cp "$FEC/$f" "assets/fec/$f"; done
+for f in blk_2.bin blk_4_7.bin blk_221532.bin blk_223070.bin blk_223489_570.bin stock_blk_2.bin stock_blk_4_7.bin stock_blk_221532.bin stock_blk_223070.bin stock_blk_223489_570.bin; do cp "$FEC/$f" "assets/fec/$f"; done
+cp "$FEC/fec_stock_192.bin" assets/fec/fec_stock.bin
+
 "$JAVAC" --release 8 -encoding UTF-8 -cp "$AJ" -d "$OUT/classes" src/com/noh/root/*.java
 "$JAR" cf "$OUT/classes.jar" -C "$OUT/classes" .
 cmd //c "$(cygpath -w "$BT/d8.bat")" --lib "$(cygpath -w "$AJ")" --output "$(cygpath -w "$(pwd)/$OUT/dex")" "$(cygpath -w "$(pwd)/$OUT/classes.jar")"

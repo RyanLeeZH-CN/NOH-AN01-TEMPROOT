@@ -6,17 +6,18 @@
 
 ## 1. 设计目标与交付形态
 
-**设计目标**：面向华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，Kirin 9000 / `EMUI 11.0.0.192` / Android 10 / Linux `4.14.116`）提供仅在单次启动周期内驻留的临时管理方案——设备重启后即完全还原，无需解锁 Bootloader 或刷写系统分区，亦不改变 Verified Boot 状态。
+**设计目标**：面向华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，Kirin 9000 / `EMUI 11.0.0.192` / Android 10 / Linux `4.14.116`）提供两档 Root 能力：① **临时 Root**（KernelSU 模式，仅驻留于单次启动周期的内存，重启即完全还原，不改动系统分区）；② **永久 Root**（FEC 缺陷镜像方案：原地改写 `system` 分区 89 个 4K 块并清零 FEC 纠错区，结合 Magisk 31.1 live-boot 实现重启后自动生效，客户端支持一键无损还原原厂系统；`vbmeta` 与 dm-verity 哈希树保持原厂，不解锁 Bootloader，不更改 Verified Boot 状态）。完整细节见 [`PERMROOT.md`](PERMROOT.md)。
 
 ### 1.1 组件交付形态
 
 | 交付形态 | 入口路径 | 职责说明 |
 |---|---|---|
-| Android 客户端（推荐） | `kit/KirinSU.apk` | 内嵌运行期所需全部二进制与脚本资产，提供图形化一键激活（支持 KernelSU 模式与 Magisk 兼容模式） |
+| Android 客户端（推荐） | `kit/KirinSU.apk` | 内嵌运行期所需全部二进制与脚本资产（含永久 Root 的 `assets/fec/`），提供图形化「临时 Root」一键激活（KernelSU 模式）、「进行永久 Root」与「恢复至原版系统」 |
 | PC 端调试脚本 | `kit/1-体检.ps1` … `kit/9-收集日志.ps1` | 通过 `adb` 推送并调度 `kit/probe/` 下的分阶段工具，支持环境检查、独立验证与日志采集 |
 | 设备端主控程序 | `kit/probe/stage5`（`stage5.c`） | 串联各阶段执行流程并启动后台守护服务，支持通过环境变量切换运行模式 |
 | KernelSU 运行期资产 | `kit/ksu/` | 包含 `kernelsu_noh.ko`、签名证书、`su`、`ksud`、管理器安装包及模块挂载脚本 |
-| Magisk 兼容模式组件 | `kit/probe/nohsu`、`kit/probe/magisk_mount` | 命令客户端及基于 `overlayfs` 暴露全局 `/system/bin/su` 的挂载工具 |
+| Magisk 兼容模式组件（遗留） | `kit/probe/nohsu`、`kit/probe/magisk_mount` | 命令客户端及基于 `overlayfs` 暴露全局 `/system/bin/su` 的挂载工具（客户端 v5 已移除该选项） |
+| 永久 Root 资产 | `kit/permroot/` | FEC 缺陷方案的 89 个定制块/原厂块、28 MB 原厂 FEC 数据（`fec_stock_192.bin`）、`boot.sh`、Magisk 31.1 payload、`apply.sh`/`rollback.sh`；客户端内嵌同一份资产（`assets/fec/`） |
 
 ### 1.2 单次启动运行生命周期
 
@@ -32,7 +33,9 @@
         → 可选：Magisk 模式（overlayfs /system/bin/su）或 KernelSU 模式（加载 LKM + 激活模块）
 ```
 
-**生命周期约束**：主控流程在**同一启动周期内仅允许成功运行一次**，且关联内存页绑定于常驻进程之上；激活期间常驻进程必须保持存活（终止 `stage5` 或强行停止客户端将导致内核引用失效并触发重启），执行完整重启后系统状态彻底还原。在 KernelSU 模式下，可通过「软重启」（重新执行模块挂载并重启 `zygote`）使新安装的模块即时生效而保留内核态状态。
+**生命周期约束（临时 Root）**：主控流程在**同一启动周期内仅允许成功运行一次**，且关联内存页绑定于常驻进程之上；激活期间常驻进程必须保持存活（终止 `stage5` 或强行停止客户端将导致内核引用失效并触发重启），执行完整重启后系统状态彻底还原。在 KernelSU 模式下，可通过「软重启」（重新执行模块挂载并重启 `zygote`）使新安装的模块即时生效而保留内核态状态。
+
+**永久 Root 生命周期**：不受上述单次启动约束——由定制 `/init.rc` 在每次开机 `on post-fs-data` 阶段自动执行 `/data/adb/noh/boot.sh up` 拉起 Magisk 31.1 live-boot（`magiskd` 与 `/vendor/bin/su`），全程不依赖客户端或 PC；仅在执行客户端 **「恢复至原版系统」**（写回原厂 89 块与原厂 FEC 区）或重刷官方固件后移除。
 
 ---
 
@@ -204,7 +207,7 @@ slide 满足 2MB 对齐、`< 128GB`（`kaslr_early_init` @ `_text+0x27e9154`：`
   - SELinux 运行模式控制：针对目标内核未开启 `CONFIG_SECURITY_SELINUX_DEVELOP`（`/sys/fs/selinux/enforce` 无写接口、`getenforce` 恒返回 `1`）的限制，守护进程支持内置命令 `__NOH_SELINUX_STATE__` 与 `__NOH_SELINUX_SET__ <0|1>`，通过动态切换 `policydb.permissive_map` 与刷新 `avc_cache` 节点 `AVD_FLAGS_PERMISSIVE` 标志实现 Permissive / Enforcing 往返切换（Enforcing 下仅保留 `shell` 与客户端应用域的 SID 以维持控制套接字连通），并将当前有效模式写入 `/data/local/tmp/.noh_selinux_state`。
 - **命令行客户端（`kit/probe/nohsu`）**：兼容标准 `su` 调用约定（支持 `-c "cmd"`、位置参数、标准输入脚本及交互式 REPL），自动解析并剥离尾部的 `__RC=` 标记作为进程退出码返回。Android 客户端亦通过同一套接字完成命令下发、文件部署、安装包更新以及「重启手机」「软重启」调度。
 
-### 2.10 Magisk 兼容模式（备选方案）
+### 2.10 Magisk 兼容模式（遗留备选；客户端 v5 已移除该选项）
 
 后台命令服务就绪后，调用 `magisk_mount <su_path>` 完成全局路径挂载：
 1. 调用 `setns(/proc/1/ns/mnt)` 切入 `init` 进程的挂载命名空间，随后执行 `chroot("/proc/1/root")` 与 `chdir("/")` 同步切换文件系统根目录（单纯调用 `setns` 不会自动更新进程 `fs->root`）。
@@ -213,7 +216,7 @@ slide 满足 2MB 对齐、`< 128GB`（`kaslr_early_init` @ `_text+0x27e9154`：`
 
 **模式局限性**：该模式仅提供用户态守护转发与路径覆盖，不包含内核态钩子、模块挂载生命周期及图形化授权管理，且受限于 8 MB `tmpfs` 上层空间，因此客户端默认推荐 KernelSU 模式并在切换至此模式时提示上述限制。
 
-### 2.11 KernelSU 模式（推荐方案）
+### 2.11 KernelSU 模式（临时 Root 路线，App 内「临时 Root」按钮）
 
 **内核模块编译要点**（详见 `kit/ksu/src/build_ksu.sh` 与 `kit/ksu/src/README.md`）：
 基于华为开源 Linux `4.14.116`（baltimore）源码树及真机导出的配置头文件（`tools/kgen_noh/`），采用单翻译单元模式直接生成可重定位 ELF：
@@ -244,13 +247,14 @@ kwrite 替换为 session_keyring → `init_module(ko)` → **立即 kwrite 还�
 
 ### 2.12 Android 客户端集成（`kit/app/src/com/noh/root/MainActivity.java`）
 
-- **打包资产清单**：`build.sh` 自动从 `../probe` 与 `../ksu` 归集并写入 APK `assets/`，包含 `noh_agent`（即 `stage5`）、`nohsu`、`magisk_mount`、`kernelsu_noh.ko`、`ksu_noh_cert.der`、`ksu_su`、`ksud`、`KernelSU_manager.apk`、`noh_ksu_modules.sh` 及 `noh_softreboot_log.sh`。
+- **打包资产清单**：`build.sh` 自动从 `../probe` 与 `../ksu` 归集并写入 APK `assets/`，包含 `noh_agent`（即 `stage5`）、`nohsu`、`magisk_mount`、`kernelsu_noh.ko`、`ksu_noh_cert.der`、`ksu_su`、`ksud`、`KernelSU_manager.apk`、`noh_ksu_modules.sh` 及 `noh_softreboot_log.sh`；并自 `../permroot` 归集永久 Root 资产到 `assets/fec/`（`boot.sh`、`magisk_live_boot.sh`、Magisk 31.1 payload 二进制与 assets 脚本、`blk_*.bin`、`stock_blk_*.bin`、`fec_stock.bin`）。
+- **永久 Root 集成（KirinSU v5.0.0）**：新增 `MODE_PERM` 与 su 通道（`probeSuChannel()` 探活 `/vendor/bin/su -c id`；`rootCmd()` 自动在 stage5 socket / su 之间切换）；未 Root 主页只有「临时 Root」按钮；临时 Root 卡片显示「临时 Root 正在工作」+「进行永久 Root」（生成并执行 `fec_install.sh`：校验 192 固件与原厂块哈希 → 写 89 块 → 清 FEC 区 → 部署 `/data/adb/noh` → 读回校验）；永久 Root 卡片显示「工作中 · 永久 Root（Magisk）」+「恢复至原版系统」（`fec_restore.sh`：写回原厂 89 块 + `fec_stock.bin` 28 MB → 校验 → 删除 `/data/adb/noh`）。
 - **后台代理拉起逻辑**：默认注入环境变量 `NOH_APP=1`（KernelSU 模式额外传入 `NOH_KSU=1`、`NOH_KSU_KO` 与 `NOH_KSU_CERT`），输出重定向至私有目录 `files/noh_agent.log`；客户端轮询日志直至检出 `NOH_ROOT_READY`（KernelSU 模式需同时检出 `NOH_KSU_LOADED`）后判定初始化完成。
 - **清 seccomp**（App 域必需）：`task+0x0` flags 清 bit11 `TIF_SECCOMP`（0x800）、`task+0xa28` seccomp.mode=0、`task+0xa30` filter=0；
   否则 mount 等 syscall 直接 SIGSYS。`NOH_APP=1` 跳过依赖 setgroups/chmod 的诊断块。
 - **失败分型与自动重试**：客户端在日志检出 `stage5 FAIL` / `stage5 end` 且无不确定状态时，自动重新拉起 `noh_agent`（每次激活最多 3 次尝试，单次超时 120s），避免干净未命中后需要用户手动再点；日志出现 `POISON_SAME_BOOT` 或 `hijack state unconfirmed` 时判定为不可重试，直接提示重启手机。
 - **同 boot 毒守卫**：`stage5` 在 `(hijacked && !restored)` 或 `!safe_exit`（将保活）时把当前 `boot_id` 写入日志同目录的 `.noh_ashmem_fops_poison`（App 为 `files/`，脚本为 `/data/local/tmp/`）；下次启动若 `boot_id` 相同则立即输出 `POISON_SAME_BOOT` + `stage5 FAIL` + `stage5 end` 并返回 12，不触碰内核（重启后 `boot_id` 变化自动失效）。
-- **界面与交互实现**：采用 Material Design 3（KirinSU v4.3.0，支持跟随系统/浅色/深色与 4 套 Material You 种子色）、中英双语实时切换、可左右滑动切换的四页签底部导航（主页 / 模块 / 终端 / 设备）、M3 动效与顶栏不定长加载条、目标机型（`NOH-AN00` / `NOH-AN01`）/EMUI/内核一致性自动检查与告警、顶栏「关于（内置 GitHub Release 检查更新）/ 语言 / 电源（未 Root 置灰）」控制项、KernelSU 模块开关与实用工具箱、终端快捷命令以及诊断归档导出（激活态调用 `noh_softreboot_log.sh` 生成 `.tgz` 并通过 SAF 保存，未激活态回退导出纯文本）。界面运行日志同步写入 `files/noh_ui.log`（超过 400 KB 自动滚动截断）。
+- **界面与交互实现**：采用 Material Design 3（KirinSU v5.0.0，支持跟随系统 / 浅色 / 深色与 4 套 Material You 种子色）、中英双语实时切换、可左右滑动切换的四页签底部导航（主页 / 模块 / 终端 / 设备）、M3 动效与顶栏不定长加载条、目标机型（`NOH-AN00` / `NOH-AN01`）/ EMUI / 内核一致性自动校验与告警、顶栏「关于（内置 GitHub Release 检查更新）/ 语言 / 电源（未激活时置灰）」控制项、模块管理与实用工具箱、快捷终端以及诊断归档导出（激活态调用 `noh_softreboot_log.sh` 生成 `.tgz` 并通过 SAF 保存，未激活态回退导出纯文本）。界面运行日志同步写入 `files/noh_ui.log`（超过 400 KB 自动滚动截断）。
 - **生命周期注意事项**：激活后严禁强行停止客户端或终止代理进程；升级客户端 APK 须在冷启动未激活状态下执行，否则覆盖安装时系统终止应用进程将连带引发设备重启。
 
 ### 2.13 诊断日志归档（`noh_softreboot_log.sh` / `9-收集日志.ps1`）
@@ -258,6 +262,17 @@ kwrite 替换为 session_keyring → `init_module(ko)` → **立即 kwrite 还�
 采集脚本以只读方式汇总系统与组件状态并打包为 `noh_log_<ts>.tgz`，归档条目依次包括：`00_meta`（`boot_id`、运行时长、SELinux 状态、模块加载状态、守护套接字及 `.ksumod.out` 修改时间）、`01_props`、`02_ps`、`03_ksumod.out`（模块激活与软重启输出）、`04_app`（`noh_agent.log` 与 `noh_ui.log`）、`05_lsposed`、`06_modules`、`07_zygisk`、`08_dmesg`、`09_logcat`、`10_pstore`、`11_root_service` 及 `12_hashes`。
 
 实现注意事项：目标设备 `logd` 偶发读取阻塞，因此采集脚本中对 `logcat` 与 `dumpsys` 均配置了执行超时控制；脚本文件必须保持 LF 换行符（混入 CRLF 将在设备 `mksh` 中执行失败），更新后须同步修改 `9-收集日志.ps1` 内嵌副本并重新打包客户端 APK。
+
+
+### 2.14 永久 Root（FEC 缺陷镜像 + Magisk 31.1 live-boot）
+
+> 完整工程规范、dm-verity/FEC 反汇编核验、EROFS 块映射与救援通道评估详见 [`PERMROOT.md`](PERMROOT.md)。
+
+- **镜像改动（89 个 4K 块）**：在 `/init.rc` 的 `on post-fs-data` 阶段注入 `exec u:r:shell:s0 root shell -- /system/bin/sh -c "/data/adb/noh/boot.sh up"`（块 2 的 inode/索引与块 4–7 共 4 个压缩块）；向 `plat_sepolicy.cil` 追加 5,888 B 规则（含 `magisk_rules()` 等价规则及 Zygisk Next / LSPosed 所需规则；块 223070 的 inode/索引与块 223489–223570 共 82 个 LZ4HC pcluster）；将目录项 `plat_sepolicy_and_mapping.sha256` 原地改名为 `sha257`（块 221532）；**清零 FEC 纠错区 28,090,368 B**。`vbmeta`、dm-verity 哈希树与 footer 均保持原厂未动。
+- **开机引导链路**：被修改块哈希校验失败后，全零 FEC 区无法完成纠错还原，华为内核 `verity_handle_err()` 的 `restart_on_corruption` 分支（`oem_verity_handle_err` 恒返回 0）放行读取 → `init` 调用 `/system/bin/secilc` 现场编译定制 `plat_sepolicy.cil` → `post-fs-data` 以 uid 0 与 `u:r:shell:s0`（宽容域）执行 `/data/adb/noh/boot.sh up` → 包装脚本注入 `MAGISK_INIT_BOOT=1` 后执行 `/data/adb/noh/magisk-adb/magisk_live_boot.sh up` → 拉起 `magiskd`（挂载 `/debug_ramdisk` tmpfs 并暴露 `/vendor/bin/su`）。
+- **关键工程约束**：live-boot 路径不执行 `magiskinit`，且目标华为内核运行 `magiskpolicy --live` 会在 `policydb_destroy` 触发内核崩溃，因此全部 Magisk 与模块策略均须在镜像构建期固化进 `plat_sepolicy.cil`；同时将脚本与 payload 部署于持久化目录 `/data/adb/noh/`，避免被系统清理 `/data/local/tmp` 误删。
+- **启动后守护（`boot.sh` watcher）**：等待 `sys.boot_completed=1` 后执行 `postboot`（`magisk --boot-complete` 并持久化 `settings.zygisk=0` 让位 Zygisk Next），按包名动态读取 `com.noh.root` 与 `com.topjohnwu.magisk` 的 UID 并写入 `magisk.db` 的 `policies` 表预授权（Magisk v31 `policy` 枚举为 Query=0 / Deny=1 / Allow=2 / Restrict=3），运行诊断日志输出至 `/data/adb/noh/boot.log`。
+- **块预算与恢复**：单次开机 `verity_handle_err` 累计容错上限为 100 次，当前占用 89 块（余量 11），首次报错会写入持久 NVE `VMODE=1`，**切勿继续追加改动块**；客户端「恢复至原版系统」可写回原厂 89 块与 28 MB 原厂 FEC 数据（`fec_stock_192.bin`，SHA-256 `2ea32b02…8b18`）并清理 `/data/adb/noh`，实测支持「永久 Root → 恢复原版 → 临时 Root → 永久 Root」完整循环；两版 `11.0.0.192` 官方包载荷逐字节一致，对 `NOH-AN00` 与 `NOH-AN01` 通用。
 
 ---
 
@@ -291,6 +306,7 @@ kwrite 替换为 session_keyring → `init_module(ko)` → **立即 kwrite 还�
 - 阶段 6 uid=0 子进程（满能力、SELinux permissive、`u:r:shell:s0`）通过，App 一键 root（两种模式）实测通过；
 - KernelSU 模式：`kernelsu_noh` 加载成功、`su`/`ksud` 3.1.0、管理器 v3.1.0 超级用户/模块页正常、名单跨重启恢复、
   LSPosed/Zygisk Next/Device Faker 模块激活与软重启正常。
+- 永久 Root（FEC 缺陷镜像 + Magisk 31.1 live-boot）：89 块改写 + FEC 清零，2026-12-30 于 NOH-AN01 `11.0.0.192` 真机写入并多次重启验证；`magiskd` 运行、`/vendor/bin/su` 可用、Zygisk Next 注入成功（`Root: ✅Magisk (31100)`）、LSPosed `lspd` 运行；App 内「恢复至原版系统」实测回到官方原版并可再次「进行永久 Root」；NOH-AN00 的 192 固件（system/boot/vbmeta 逐字节一致）通用。
 
 ---
 
@@ -299,5 +315,5 @@ kwrite 替换为 session_keyring → `init_module(ko)` → **立即 kwrite 还�
 1. ~~**升级模块接口至 UAPI v7**~~（**已停用，不再考虑**）：KernelSU 上游自 v3.2.0 之后已停止支持 Android 11 及以下设备，本机为 Android 10；继续使用 UAPI v6 + KernelSU Manager v3.1.0（32302）。
 2. **改进模块构建工程化**：当前采用单翻译单元脚本化编译以规避完整的外部内核构建环境依赖，后续可进一步封装符号检查与自动化回归测试。
 3. **继续收敛并发时序窗口**：当前冷启动失手率已压降至 20% 以下，后续可通过自适应采样调参进一步降低高负载场景下的未命中率。
-4. **完善备选模式能力**：当前 Magisk 兼容模式仅实现全局 `su` 覆盖与守护通信，尚未接入独立的模块挂载目录生命周期。
+4. **永久 Root 持续维护**：跟踪 `11.0.0.192` 后续固件修订包的块校验基线，按需适配其他固件版本，并将原版还原链路纳入常规回归测试；遗留的 Magisk 兼容模式脚本不再演进。
 5. **优化客户端交互细节**：增加激活前的系统状态预检提示，并适当放宽低速或高负载场景下软重启轮询的超时阈值（当前为 15 秒 / 10 秒）以减少误报。

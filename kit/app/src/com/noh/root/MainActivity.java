@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
   static final String PAGE_TERMINAL = "terminal";
   static final String PAGE_DEVICE   = "device";
 
-  static final String GITHUB_REPO_URL = "https://github.com/RyanLeeZH-CN/NOH-AN01-TEMPROOT";
+  static final String GITHUB_REPO_URL = "https://github.com/RyanLeeZH-CN/mate-40-pro-root";
   static final String AUTHOR_NAME = "CoolApk@HuyaObserver";
 
   static final int REQ_EXPORT = 1001;
@@ -118,6 +118,7 @@ public class MainActivity extends Activity {
   // ---------- animation state ----------
   int loadingCount = 0;
   boolean refreshing = false;
+  boolean pendingRefreshToast = false;
   boolean topBarScrolled = false;
   ValueAnimator topBarColorAnim;
   boolean animateHomeEntrance = true;
@@ -202,10 +203,7 @@ public class MainActivity extends Activity {
   @Override protected void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
     SharedPreferences sp = getSharedPreferences("noh", MODE_PRIVATE);
-    selectedMode = sp.getString("mode", SystemInspector.MODE_KSU);
-    if (!SystemInspector.MODE_KSU.equals(selectedMode) && !SystemInspector.MODE_MAGISK.equals(selectedMode)) {
-      selectedMode = SystemInspector.MODE_KSU;
-    }
+    selectedMode = SystemInspector.MODE_KSU;   // 临时 Root 仅保留临时 (KernelSU) 路线；Magisk 兼容模式已移除选项
     themeMode = sp.getString("theme_mode", M3Palette.THEME_SYSTEM);
     seedKey = sp.getString("seed_theme", M3Palette.SEED_INDIGO);
     keepScreenOn = sp.getBoolean("keep_screen_on", true);
@@ -225,7 +223,6 @@ public class MainActivity extends Activity {
       busyLastLine = "[  10.622] [*] preview: pulsing dot clipping check";
     }
     rebuildUi(false);
-    refreshAll(false);
     if (busy) {
       ui.removeCallbacks(busyTicker);
       ui.postDelayed(busyTicker, 1000);
@@ -612,7 +609,9 @@ public class MainActivity extends Activity {
       LinearLayout row1 = new LinearLayout(this);
       row1.setOrientation(LinearLayout.HORIZONTAL);
       row1.addView(buildGlanceTile(p, "ic_shield_check", tr("SELinux 与守护", "SELinux & Daemon"),
-          envSnap.selinux, tr("命令套接字在线", "Root socket online"), null), tileLp(true));
+          envSnap.selinux,
+          envSnap.permRooted ? tr("su 通道在线（永久 Root）", "su channel online (permanent root)")
+                             : tr("命令套接字在线", "Root socket online"), null), tileLp(true));
       row1.addView(buildGlanceTile(p, "ic_layers", tr("Zygisk 环境", "Zygisk Status"),
           envSnap.getZygiskText(en),
           envSnap.zygiskInstalled ? "Zygisk Next" : tr("可按需安装", "Optional module"), null), tileLp(false));
@@ -660,27 +659,44 @@ public class MainActivity extends Activity {
       LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(
           ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       r2lp.topMargin = M3Widgets.dp(this, 10);
-      String wvSub = envSnap.webviewModern ? tr("支持模块 WebUI ✓", "WebUI supported ✓") : tr("建议升级至 12.x+", "Upgrade to 12.x+");
-      row2.addView(buildGlanceTile(p, "ic_layers", tr("华为 WebView", "Huawei WebView"),
-          envSnap.webviewVersion.length() > 0 ? envSnap.webviewVersion : tr("未知", "Unknown"), wvSub, null), tileLp(true));
-
-      row2.addView(buildGlanceTile(p, "ic_open_external", tr("KernelSU 管理器", "KernelSU Manager"),
-          envSnap.ksuManagerInstalled ? tr("已安装", "Installed") : tr("未安装", "Not installed"),
-          envSnap.ksuManagerInstalled ? envSnap.ksuManagerVersion : tr("激活时自动部署", "Auto-installed"), new Runnable() {
+      String magiskVerVal = envSnap.magiskManagerInstalled
+          ? (envSnap.magiskManagerVersion.length() > 0 ? envSnap.magiskManagerVersion : tr("已安装", "Installed"))
+          : tr("未安装", "Not installed");
+      String magiskVerSub = envSnap.magiskManagerInstalled
+          ? tr("点击打开 Magisk 管理器", "Tap to open Magisk Manager")
+          : tr("未安装 com.topjohnwu.magisk", "Not installed");
+      row2.addView(buildGlanceTile(p, "ic_layers", tr("Magisk 管理器", "Magisk Manager"),
+          magiskVerVal, magiskVerSub, new Runnable() {
             public void run() {
-              if (envSnap.ksuManagerInstalled) openManager();
+              if (envSnap.magiskManagerInstalled) openMagiskManager();
+            }
+          }), tileLp(true));
+
+      final boolean permTile = SystemInspector.MODE_PERM.equals(envSnap.activeMode);
+      final boolean mgrInstalled = permTile ? envSnap.magiskManagerInstalled : envSnap.ksuManagerInstalled;
+      row2.addView(buildGlanceTile(p, "ic_open_external",
+          permTile ? tr("Magisk 管理器", "Magisk Manager") : tr("KernelSU 管理器", "KernelSU Manager"),
+          mgrInstalled ? tr("已安装", "Installed") : tr("未安装", "Not installed"),
+          permTile ? (envSnap.magiskManagerVersion.length() > 0 ? envSnap.magiskManagerVersion : tr("可通过 Magisk 应用安装", "Install the Magisk app"))
+                   : (envSnap.ksuManagerInstalled ? envSnap.ksuManagerVersion : tr("激活时自动部署", "Auto-installed")),
+          new Runnable() {
+            public void run() {
+              if (permTile) {
+                if (envSnap.magiskManagerInstalled) openMagiskManager();
+                else showPage(PAGE_MODULES, true);
+              } else if (envSnap.ksuManagerInstalled) openManager();
               else showPage(PAGE_MODULES, true);
             }
           }), tileLp(false));
       homeBody.addView(row2, r2lp);
     }
 
-    // ----- 3. Mode Selection + Refresh Button + Primary CTA (Unrooted only) -----
+    // ----- 3. Temporary Root CTA (Unrooted only) -----
     if (!rooted) {
       LinearLayout modeHead = new LinearLayout(this);
       modeHead.setOrientation(LinearLayout.HORIZONTAL);
       modeHead.setGravity(Gravity.CENTER_VERTICAL);
-      TextView modeSec = M3Widgets.sectionTitle(this, p, tr("选择激活模式", "Activation Mode"));
+      TextView modeSec = M3Widgets.sectionTitle(this, p, tr("获取 Root", "Get Root"));
       modeHead.addView(modeSec, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
       modeHead.addView(buildHomeRefreshChip(p));
       LinearLayout.LayoutParams mslp = new LinearLayout.LayoutParams(
@@ -690,43 +706,23 @@ public class MainActivity extends Activity {
       mslp.bottomMargin = M3Widgets.dp(this, 8);
       homeBody.addView(modeHead, mslp);
 
-      // Full-width stacked M3 selectable mode cards (KernelSU first!)
-      boolean ksuSel = SystemInspector.MODE_KSU.equals(selectedMode);
-      homeBody.addView(buildModeOptionCard(
-          p, "ic_kernel", tr("KernelSU 模式", "KernelSU Mode"), tr("推荐", "Recommended"),
-          tr("加载源码编译的 kernelsu_noh.ko 内核模块，支持超级用户授权持久化、Zygisk Next / LSPosed 模块与无损软重启。",
-             "Loads kernelsu_noh.ko LKM with persistent superuser allowlist, Zygisk Next / LSPosed modules, and soft reboot."),
-          ksuSel, false, new Runnable() {
-            public void run() { selectMode(SystemInspector.MODE_KSU); }
-          }));
-
-      LinearLayout magCard = buildModeOptionCard(
-          p, "ic_layers", tr("Magisk 兼容模式", "Magisk Compat Mode"), tr("备选", "Fallback"),
-          tr("用户态守护进程 + OverlayFS 提供全局 /system/bin/su。不含模块系统与授权管理，仅建议在 KernelSU 失败时尝试。",
-             "Userspace daemon + OverlayFS exposing /system/bin/su. No module hooks or grant UI; fallback option only."),
-          !ksuSel, true, new Runnable() {
-            public void run() { selectMode(SystemInspector.MODE_MAGISK); }
-          });
-      LinearLayout.LayoutParams mclp = new LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      mclp.topMargin = M3Widgets.dp(this, 10);
-      homeBody.addView(magCard, mclp);
-
-      // Large Hero Filled Pill Button (56dp height, 28dp radius, flat primary)
       String ctaText = busy
-          ? tr("正在激活，请保持屏幕常亮…", "Activating, keep screen on…")
-          : tr("一键激活 " + modeLabel(selectedMode) + " 模式", "Activate " + modeLabel(selectedMode) + " Mode");
+          ? tr("正在处理，请保持屏幕常亮…", "Working, keep screen on…")
+          : tr("临时 Root", "Temporary Root");
       LinearLayout ctaBtn = M3Widgets.filledButton(this, p, "ic_bolt", ctaText, true);
       ctaBtn.setEnabled(!busy);
       ctaBtn.setAlpha(busy ? 0.55f : 1f);
       ctaBtn.setOnClickListener(new View.OnClickListener() {
         public void onClick(View v) {
-          if (!busy && !envSnap.rooted) requestStartSelectedMode();
+          if (!busy && !envSnap.rooted) {
+            selectedMode = SystemInspector.MODE_KSU;
+            requestStartSelectedMode();
+          }
         }
       });
       LinearLayout.LayoutParams ctalp = new LinearLayout.LayoutParams(
           ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      ctalp.topMargin = M3Widgets.dp(this, 16);
+      ctalp.topMargin = M3Widgets.dp(this, 10);
       homeBody.addView(ctaBtn, ctalp);
     }
 
@@ -742,7 +738,10 @@ public class MainActivity extends Activity {
     tipRow.addView(warnIc, wilp);
 
     TextView tipText = new TextView(this);
-    tipText.setText(rooted
+    tipText.setText(envSnap.permRooted
+        ? tr("永久 Root 已生效（FEC 缺陷镜像 + Magisk live-boot）；模块与授权请在 Magisk 管理器中管理；本应用的终端/模块页经 su 执行。可用上方「恢复至原版系统」还原为官方系统。",
+             "Permanent root active (FEC image + Magisk live-boot). Manage modules & grants in Magisk Manager; terminal/modules here run via su. Tap \"Restore Stock System\" above to revert.")
+        : rooted
         ? tr("保活提醒：当前为单次开机临时 Root，生效期间请勿强行停止（Force Stop）本应用；安装或开关模块后请使用「软重启」；如需更新 APK 或切换模式请先完整重启手机。",
              "Keep Alive: Temporary root resets on reboot. Do not force-stop this app while active. Use Soft Reboot after toggling modules, and full-reboot before updating the APK.")
         : tr("使用须知：触发阶段受内核并发时序影响，若未命中手机将自动重启，开机后重开 App 再试即可（模式会自动记住）。激活成功后请勿强行关闭本 App。",
@@ -832,7 +831,8 @@ public class MainActivity extends Activity {
 
   LinearLayout buildRootedHeroCard(M3Palette p) {
     LinearLayout card = M3Widgets.filledCard(this, p.primaryContainer, 28f, 18, 18);
-    boolean ksu = SystemInspector.MODE_KSU.equals(envSnap.activeMode);
+    final boolean ksu = SystemInspector.MODE_KSU.equals(envSnap.activeMode);
+    final boolean perm = SystemInspector.MODE_PERM.equals(envSnap.activeMode);
 
     LinearLayout topRow = new LinearLayout(this);
     topRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -851,19 +851,27 @@ public class MainActivity extends Activity {
     topRow.addView(col, clp);
 
     TextView t1 = new TextView(this);
-    t1.setText(tr("工作中 · " + modeLabel(envSnap.activeMode) + " 模式",
-                  "Working · " + modeLabel(envSnap.activeMode) + " Mode"));
+    t1.setText(perm
+        ? tr("工作中 · 永久 Root（Magisk）", "Working · Permanent Root (Magisk)")
+        : (ksu ? tr("临时 Root 正在工作", "Temporary Root Active")
+               : tr("工作中 · " + modeLabel(envSnap.activeMode) + " 模式",
+                    "Working · " + modeLabel(envSnap.activeMode) + " Mode")));
     t1.setTextColor(p.onPrimaryContainer);
     t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17.5f);
     t1.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
     col.addView(t1);
 
-    String sub = ksu
-        ? (tr("LKM kernelsu_noh 已加载 · ", "LKM kernelsu_noh loaded · ")
-            + (envSnap.ksudVersion.length() > 0 ? envSnap.ksudVersion : "v32302"))
-        : (envSnap.magiskSuReady
-            ? tr("全局 /system/bin/su 与 OverlayFS 已就绪", "Global /system/bin/su & OverlayFS ready")
-            : tr("Root 命令服务在线", "Root command daemon online"));
+    String sub;
+    if (perm) {
+      sub = tr("FEC 缺陷镜像 · Magisk 31.1", "FEC image · Magisk 31.1");
+    } else if (ksu) {
+      sub = tr("LKM kernelsu_noh 已加载 · ", "LKM kernelsu_noh loaded · ")
+          + (envSnap.ksudVersion.length() > 0 ? envSnap.ksudVersion : "v32302");
+    } else {
+      sub = envSnap.magiskSuReady
+          ? tr("全局 /system/bin/su 与 OverlayFS 已就绪", "Global /system/bin/su & OverlayFS ready")
+          : tr("Root 命令服务在线", "Root command daemon online");
+    }
     TextView t2 = new TextView(this);
     t2.setText(sub);
     t2.setTextColor(M3Palette.withAlpha(p.onPrimaryContainer, 210));
@@ -875,6 +883,17 @@ public class MainActivity extends Activity {
     card.addView(topRow);
 
     if (ksu) {
+      LinearLayout permBtn = M3Widgets.filledButton(this, p, "ic_shield_check",
+          tr("进行永久 Root", "Convert to Permanent Root"), true);
+      permBtn.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) { runPermanentRootInstall(); }
+      });
+      LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      plp.topMargin = M3Widgets.dp(this, 16);
+      card.addView(permBtn, plp);
+    }
+    if (ksu || perm) {
       LinearLayout actRow = new LinearLayout(this);
       actRow.setOrientation(LinearLayout.HORIZONTAL);
       actRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -883,21 +902,35 @@ public class MainActivity extends Activity {
       arlp.topMargin = M3Widgets.dp(this, 16);
 
       LinearLayout mgrBtn = M3Widgets.pillButton(this, p, "ic_open_external",
-          tr("打开管理器", "Manager"), p.primary, p.onPrimary, 0, 0f, false);
+          perm ? tr("Magisk 管理器", "Magisk Manager") : tr("打开管理器", "Manager"),
+          p.primary, p.onPrimary, 0, 0f, false);
       mgrBtn.setOnClickListener(new View.OnClickListener() {
-        public void onClick(View v) { openManager(); }
+        public void onClick(View v) { if (perm) openMagiskManager(); else openManager(); }
       });
       LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
       mlp.rightMargin = M3Widgets.dp(this, 8);
       actRow.addView(mgrBtn, mlp);
 
-      LinearLayout srBtn = M3Widgets.pillButton(this, p, "ic_restart",
-          tr("软重启", "Soft Reboot"), p.surfaceContainerLowest, p.onSurface, 0, 0f, false);
-      srBtn.setOnClickListener(new View.OnClickListener() {
-        public void onClick(View v) { confirmSoftReboot(); }
-      });
-      actRow.addView(srBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      if (ksu) {
+        LinearLayout srBtn = M3Widgets.pillButton(this, p, "ic_restart",
+            tr("软重启", "Soft Reboot"), p.surfaceContainerLowest, p.onSurface, 0, 0f, false);
+        srBtn.setOnClickListener(new View.OnClickListener() {
+          public void onClick(View v) { confirmSoftReboot(); }
+        });
+        actRow.addView(srBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      }
       card.addView(actRow, arlp);
+    }
+    if (perm) {
+      LinearLayout resBtn = M3Widgets.pillButton(this, p, "ic_refresh",
+          tr("恢复至原版系统", "Restore Stock System"), p.surfaceContainerLowest, p.onSurface, 0, 0f, false);
+      resBtn.setOnClickListener(new View.OnClickListener() {
+        public void onClick(View v) { runPermanentRootRestore(); }
+      });
+      LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      rlp.topMargin = M3Widgets.dp(this, 10);
+      card.addView(resBtn, rlp);
     }
     return card;
   }
@@ -1180,6 +1213,7 @@ public class MainActivity extends Activity {
     modulesBody.removeAllViews();
     final M3Palette p = palette;
     final boolean rooted = envSnap.rooted;
+    final boolean perm = SystemInspector.MODE_PERM.equals(envSnap.activeMode);
 
     // Pending soft-reboot banner
     if (rooted && (pendingSoftReboot || envSnap.hasPendingUpdate)) {
@@ -1188,21 +1222,26 @@ public class MainActivity extends Activity {
       row.setOrientation(LinearLayout.HORIZONTAL);
       row.setGravity(Gravity.CENTER_VERTICAL);
       TextView msg = new TextView(this);
-      msg.setText(tr("检测到模块状态变更或新装更新，点击软重启即可生效（无需重跑提权）。",
-                     "Module changes or updates pending. Tap Soft Reboot to apply without re-rooting."));
+      msg.setText(perm
+          ? tr("检测到模块状态变更，重启手机后生效（永久 Root 无需重新激活）。",
+               "Module changes pending; reboot the device to apply (no re-activation needed).")
+          : tr("检测到模块状态变更或新装更新，点击软重启即可生效（无需重跑提权）。",
+               "Module changes or updates pending. Tap Soft Reboot to apply without re-rooting."));
       msg.setTextColor(p.onPrimaryContainer);
       msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
       row.addView(msg, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-      LinearLayout btn = M3Widgets.pillButton(this, p, "ic_restart",
-          tr("软重启", "Soft Reboot"), p.primary, p.onPrimary, 0, 0f, false);
-      btn.setOnClickListener(new View.OnClickListener() {
-        public void onClick(View v) { confirmSoftReboot(); }
-      });
-      LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      blp.leftMargin = M3Widgets.dp(this, 8);
-      row.addView(btn, blp);
+      if (!perm) {
+        LinearLayout btn = M3Widgets.pillButton(this, p, "ic_restart",
+            tr("软重启", "Soft Reboot"), p.primary, p.onPrimary, 0, 0f, false);
+        btn.setOnClickListener(new View.OnClickListener() {
+          public void onClick(View v) { confirmSoftReboot(); }
+        });
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.leftMargin = M3Widgets.dp(this, 8);
+        row.addView(btn, blp);
+      }
       banner.addView(row);
       LinearLayout.LayoutParams banLp = new LinearLayout.LayoutParams(
           ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1215,7 +1254,8 @@ public class MainActivity extends Activity {
     modHead.setOrientation(LinearLayout.HORIZONTAL);
     modHead.setGravity(Gravity.CENTER_VERTICAL);
     TextView sec1 = M3Widgets.sectionTitle(this, p,
-        tr("KernelSU 模块管理 (/data/adb/modules)", "KernelSU Modules (/data/adb/modules)"));
+        perm ? tr("Magisk 模块 (/data/adb/modules)", "Magisk Modules (/data/adb/modules)")
+             : tr("KernelSU 模块管理 (/data/adb/modules)", "KernelSU Modules (/data/adb/modules)"));
     modHead.addView(sec1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (rooted) {
       TextView cntPill = M3Widgets.badgePill(this,
@@ -1268,8 +1308,11 @@ public class MainActivity extends Activity {
     } else if (modulesList.isEmpty()) {
       LinearLayout empty = M3Widgets.filledCard(this, p.surfaceContainerLow, 20f, 16, 16);
       TextView et = new TextView(this);
-      et.setText(tr("当前未安装 KernelSU 模块（/data/adb/modules 为空）。可通过 KernelSU 管理器刷入模块 ZIP 包。",
-                    "No KernelSU modules installed (/data/adb/modules is empty). Flash module ZIPs via KernelSU Manager."));
+      et.setText(perm
+          ? tr("当前未安装模块（/data/adb/modules 为空）。可通过 Magisk 管理器刷入模块 ZIP 包。",
+               "No modules installed (/data/adb/modules is empty). Flash module ZIPs via Magisk Manager.")
+          : tr("当前未安装 KernelSU 模块（/data/adb/modules 为空）。可通过 KernelSU 管理器刷入模块 ZIP 包。",
+               "No KernelSU modules installed (/data/adb/modules is empty). Flash module ZIPs via KernelSU Manager."));
       et.setTextColor(p.onSurfaceVariant);
       et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
       empty.addView(et);
@@ -1295,30 +1338,41 @@ public class MainActivity extends Activity {
 
     LinearLayout toolCard = M3Widgets.filledCard(this, p.surfaceContainerLow, 24f, 14, 6);
 
-    addToolRow(toolCard, p, "ic_open_external",
-        tr("打开 KernelSU 管理器", "Open KernelSU Manager"),
-        envSnap.ksuManagerInstalled
-            ? (tr("已安装 ", "Installed ") + envSnap.ksuManagerVersion)
-            : tr("未安装（激活 KernelSU 时自动安装）", "Not installed (auto-installed on activation)"),
-        true, false, new Runnable() {
-          public void run() { openManager(); }
-        });
+    if (perm) {
+      addToolRow(toolCard, p, "ic_open_external",
+          tr("打开 Magisk 管理器", "Open Magisk Manager"),
+          envSnap.magiskManagerInstalled
+              ? (tr("已安装 ", "Installed ") + envSnap.magiskManagerVersion)
+              : tr("未安装（com.topjohnwu.magisk）", "Not installed (com.topjohnwu.magisk)"),
+          true, false, new Runnable() {
+            public void run() { openMagiskManager(); }
+          });
+    } else {
+      addToolRow(toolCard, p, "ic_open_external",
+          tr("打开 KernelSU 管理器", "Open KernelSU Manager"),
+          envSnap.ksuManagerInstalled
+              ? (tr("已安装 ", "Installed ") + envSnap.ksuManagerVersion)
+              : tr("未安装（激活 KernelSU 时自动安装）", "Not installed (auto-installed on activation)"),
+          true, false, new Runnable() {
+            public void run() { openManager(); }
+          });
 
-    addToolRow(toolCard, p, "ic_build",
-        tr("安装 / 修复兼容版管理器", "Install / Repair Bundled Manager"),
-        tr("静默安装内置 v3.1.0 (32302) 补丁版，解决误升级导致无模块页问题",
-           "Silently installs bundled v3.1.0 (32302) build matching UAPI v6"),
-        rooted, true, new Runnable() {
-          public void run() { confirmReinstallManager(); }
-        });
+      addToolRow(toolCard, p, "ic_build",
+          tr("安装 / 修复兼容版管理器", "Install / Repair Bundled Manager"),
+          tr("静默安装内置 v3.1.0 (32302) 补丁版，解决误升级导致无模块页问题",
+             "Silently installs bundled v3.1.0 (32302) build matching UAPI v6"),
+          rooted, true, new Runnable() {
+            public void run() { confirmReinstallManager(); }
+          });
 
-    addToolRow(toolCard, p, "ic_refresh",
-        tr("重新运行模块激活脚本", "Re-run Module Activation Script"),
-        tr("安全执行 ksud post-fs-data / services（不重启系统界面）",
-           "Runs ksud post-fs-data / services safely without restarting UI"),
-        rooted, true, new Runnable() {
-          public void run() { runModuleActivationScript(); }
-        });
+      addToolRow(toolCard, p, "ic_refresh",
+          tr("重新运行模块激活脚本", "Re-run Module Activation Script"),
+          tr("安全执行 ksud post-fs-data / services（不重启系统界面）",
+             "Runs ksud post-fs-data / services safely without restarting UI"),
+          rooted, true, new Runnable() {
+            public void run() { runModuleActivationScript(); }
+          });
+    }
 
     String rtLabel = envSnap.systemRuntime.length() > 0 ? envSnap.systemRuntime : tr("未知", "Unknown");
     String mpVal = envSnap.mapleProp.length() == 0 ? "0" : envSnap.mapleProp;
@@ -1332,8 +1386,10 @@ public class MainActivity extends Activity {
 
     addToolRow(toolCard, p, "ic_shield_check",
         tr("SELinux 运行模式切换", "Toggle SELinux Mode"),
-        tr("当前状态：", "Current: ") + envSnap.selinux + tr("（点击切换 Permissive / Enforcing；本机内核 getenforce 恒显示 Enforcing）", " (Tap to toggle; kernel getenforce is fixed at Enforcing)"),
-        rooted, true, new Runnable() {
+        tr("当前状态：", "Current: ") + envSnap.selinux + (perm
+            ? tr("（永久 Root（Magisk）模式下不支持切换）", " (Toggle unavailable in Permanent Root mode)")
+            : tr("（点击切换 Permissive / Enforcing；本机内核 getenforce 恒显示 Enforcing）", " (Tap to toggle; kernel getenforce is fixed at Enforcing)")),
+        rooted && !perm, true, new Runnable() {
           public void run() { toggleSelinuxMode(); }
         });
 
@@ -1393,10 +1449,13 @@ public class MainActivity extends Activity {
               if (ok) {
                 mod.disabled = !isChecked;
                 pendingSoftReboot = true;
+                final boolean permMode = SystemInspector.MODE_PERM.equals(envSnap.activeMode);
                 Toast.makeText(MainActivity.this,
                     mod.name + (isChecked
-                        ? tr(" 已启用（软重启生效）", " enabled (soft reboot to apply)")
-                        : tr(" 已禁用（软重启生效）", " disabled (soft reboot to apply)")),
+                        ? (permMode ? tr(" 已启用（重启后生效）", " enabled (reboot to apply)")
+                                    : tr(" 已启用（软重启生效）", " enabled (soft reboot to apply)"))
+                        : (permMode ? tr(" 已禁用（重启后生效）", " disabled (reboot to apply)")
+                                    : tr(" 已禁用（软重启生效）", " disabled (soft reboot to apply)"))),
                     Toast.LENGTH_SHORT).show();
                 renderModulesPage();
                 updateNavBadges();
@@ -1432,7 +1491,8 @@ public class MainActivity extends Activity {
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     tlp.topMargin = M3Widgets.dp(this, 8);
     if (mod.newInstall || mod.hasUpdate) {
-      tags.addView(M3Widgets.badgePill(this, tr("待软重启生效", "Reboot Required"), p.primaryContainer, p.onPrimaryContainer));
+      tags.addView(M3Widgets.badgePill(this, SystemInspector.MODE_PERM.equals(envSnap.activeMode)
+          ? tr("待重启生效", "Reboot Required") : tr("待软重启生效", "Reboot Required"), p.primaryContainer, p.onPrimaryContainer));
     } else if (mod.remove) {
       tags.addView(M3Widgets.badgePill(this, tr("待移除", "Pending Removal"), p.errorContainer, p.onErrorContainer));
     } else if (mod.disabled) {
@@ -1981,8 +2041,9 @@ public class MainActivity extends Activity {
       M3Widgets.appendBlueLink(msg, palette, GITHUB_REPO_URL, new Runnable() {
         public void run() { openUrl(GITHUB_REPO_URL); }
       });
-      msg.append("\n\nSingle-boot temporary root client for HUAWEI Mate 40 Pro (NOH-AN00 / NOH-AN01 · EMUI 11.0.0.192 · Linux 4.14.116).\n")
-          .append("• Exploit Chain: CVE-2026-43499 (GhostLock) + KernelSnitch\n")
+      msg.append("\n\nRoot manager for HUAWEI Mate 40 Pro (NOH-AN00 / NOH-AN01 · EMUI 11.0.0.192 · Linux 4.14.116).\n")
+          .append("• Temp Chain: KernelSnitch + CVE-2026-43499 (GhostLock) + KernelSU\n")
+          .append("• Perm Chain: AVB FEC Defect + Magisk Live-Boot\n")
           .append("• License: MIT License (third-party components under GPL-3.0)");
     } else {
       msg.append("版本：KirinSU ").append(SystemInspector.appVersionLabel(this)).append(" (Material 3)\n")
@@ -1991,8 +2052,9 @@ public class MainActivity extends Activity {
       M3Widgets.appendBlueLink(msg, palette, GITHUB_REPO_URL, new Runnable() {
         public void run() { openUrl(GITHUB_REPO_URL); }
       });
-      msg.append("\n\n面向华为 Mate 40 Pro (NOH-AN00 / NOH-AN01 · EMUI 11.0.0.192 · Linux 4.14.116) 的单次启动临时 Root 管理端。\n")
-          .append("• 利用链：CVE-2026-43499 (GhostLock) + KernelSnitch\n")
+      msg.append("\n\n面向华为 Mate 40 Pro (NOH-AN00 / NOH-AN01 · EMUI 11.0.0.192 · Linux 4.14.116) 的 Root 管理端。\n")
+          .append("• 临时利用链：KernelSnitch + CVE-2026-43499 (GhostLock) + KernelSU\n")
+          .append("• 永久利用链：AVB FEC Defect + Magisk Live-Boot\n")
           .append("• 开源协议：MIT License（第三方组件遵循 GPL-3.0）");
     }
     M3Widgets.showDialog(this, palette, "ic_info", palette.primary,
@@ -2197,6 +2259,7 @@ public class MainActivity extends Activity {
   }
 
   void showPowerMenuDialog() {
+    final boolean permMode = SystemInspector.MODE_PERM.equals(envSnap.activeMode);
     List<M3Widgets.ActionOption> opts = new ArrayList<M3Widgets.ActionOption>();
     if (SystemInspector.MODE_KSU.equals(envSnap.activeMode)) {
       opts.add(new M3Widgets.ActionOption("ic_restart",
@@ -2209,18 +2272,23 @@ public class MainActivity extends Activity {
     }
     opts.add(new M3Widgets.ActionOption("ic_power",
         tr("正常重启手机", "Reboot Device"),
-        tr("清除本次临时 Root，系统恢复至原始状态", "Clears temporary root and restores stock system state"),
+        permMode
+            ? tr("重启手机", "Reboot the device")
+            : tr("清除本次临时 Root，系统恢复至原始状态", "Clears temporary root and restores stock system state"),
         false, new Runnable() {
           public void run() {
             confirmPowerCommand(
                 tr("正常重启手机？", "Reboot Device?"),
-                tr("重启后会清除本次临时 Root，约 40–60 秒恢复。", "Rebooting clears temporary root and takes ~40–60s."),
+                permMode
+                    ? tr("确认重启手机？约 40–60 秒后开机。", "Reboot now? Takes ~40–60s to boot.")
+                    : tr("重启后会清除本次临时 Root，约 40–60 秒恢复。", "Rebooting clears temporary root and takes ~40–60s."),
                 "reboot");
           }
         }));
     opts.add(new M3Widgets.ActionOption("ic_build",
         tr("重启至 Recovery", "Reboot to Recovery"),
-        tr("进入华为恢复模式（会清除本次临时 Root）", "Reboots into Recovery mode (clears temporary root)"),
+        permMode ? tr("进入华为恢复模式", "Reboots into Recovery mode")
+                : tr("进入华为恢复模式（会清除本次临时 Root）", "Reboots into Recovery mode (clears temporary root)"),
         true, new Runnable() {
           public void run() {
             confirmPowerCommand(
@@ -2231,7 +2299,8 @@ public class MainActivity extends Activity {
         }));
     opts.add(new M3Widgets.ActionOption("ic_kernel",
         tr("重启至 Bootloader", "Reboot to Bootloader"),
-        tr("进入 Fastboot 模式（会清除本次临时 Root）", "Reboots into Fastboot/Bootloader (clears temporary root)"),
+        permMode ? tr("进入 Fastboot 模式", "Reboots into Fastboot/Bootloader")
+                : tr("进入 Fastboot 模式（会清除本次临时 Root）", "Reboots into Fastboot/Bootloader (clears temporary root)"),
         true, new Runnable() {
           public void run() {
             confirmPowerCommand(
@@ -2415,6 +2484,11 @@ public class MainActivity extends Activity {
   }
 
   void toggleSelinuxMode() {
+    if (envSnap.permRooted) {
+      Toast.makeText(this, tr("永久 Root（Magisk）模式下不支持切换 SELinux：内核未启用 SECURITY_SELINUX_DEVELOP，且该模式没有临时 daemon 做内核态切换",
+          "SELinux toggle is unavailable in Permanent Root (Magisk) mode"), Toast.LENGTH_LONG).show();
+      return;
+    }
     final boolean toEnforcing = "Permissive".equalsIgnoreCase(envSnap.selinux);
     new Thread(new Runnable() { public void run() {
       try {
@@ -2453,6 +2527,7 @@ public class MainActivity extends Activity {
   }
 
   void openManager() {
+    if (envSnap.permRooted) { openMagiskManager(); return; }
     try {
       Intent it = getPackageManager().getLaunchIntentForPackage(SystemInspector.PKG_KSU_MANAGER);
       if (it == null) {
@@ -2467,6 +2542,243 @@ public class MainActivity extends Activity {
     } catch (Throwable t) {
       Toast.makeText(this, tr("打开失败: ", "Launch failed: ") + t, Toast.LENGTH_SHORT).show();
     }
+  }
+
+  void openMagiskManager() {
+    try {
+      Intent it = getPackageManager().getLaunchIntentForPackage(SystemInspector.PKG_MAGISK_MANAGER);
+      if (it == null) {
+        Toast.makeText(this, tr("未安装 Magisk 管理器（com.topjohnwu.magisk）",
+            "Magisk Manager (com.topjohnwu.magisk) is not installed"), Toast.LENGTH_LONG).show();
+        return;
+      }
+      it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(it);
+    } catch (Throwable t) {
+      Toast.makeText(this, tr("打开失败: ", "Launch failed: ") + t, Toast.LENGTH_SHORT).show();
+    }
+  }
+
+
+  // ===================== FEC 永久 Root 安装 / 恢复至原版 =====================
+  static final String FEC_STOCK_B2 = "62a6061ae9e44ac63491bc9228a3c52ddc4633332231c5ee86a6922db8fbb955";
+  static final String FEC_STOCK_B47 = "025aea77444237fcab4ad73e97df5a0083963149029618e4335121d1784d9fcf";
+  static final String FEC_STOCK_B221532 = "d312548e4e0a1b1ddfe1da85e66ef29698de2862eac7f53afe1c578e261b65d6";
+  static final String FEC_STOCK_B223070 = "3ec72c9884a76f05c1a2923e4880168c8f2d181a6205cb6cb1dfb34906bbccfe";
+  static final String FEC_STOCK_B223489 = "70ae1d2507925b9051d33ec9d74c91ca2dbe081adb55a5e2de02516980220273";
+  static final String FEC_MOD_B2 = "e0273c25046f8f1e3fcf9d4ea34ffbadbaab4da13ff4edb29f30d9aa481f4235";
+  static final String FEC_MOD_B47 = "290b0fa661bce92d7acdd48e17a8b738f3324bb0584d6717ba29216057358b00";
+  static final String FEC_MOD_B221532 = "19107f97d6c2ac4a4a7fc3d9341b398c16952040daab291349e164d78457f540";
+  static final String FEC_MOD_B223070 = "78b6824fe5264e5f7a545ef1b07acfdd029d0d34a48d418ccc624cf5b2fa89c7";
+  static final String FEC_MOD_B223489 = "c60b709328f221661325864ed18ef340b82aaf669c1562cad918d24dc7dd6e93";
+  static final String FEC_STOCK_FEC = "2ea32b028989a9947bd739f1499d9f6432d9519f606417a31b961fb61c288b18";
+
+  void prepareFecAssets(boolean withStock) throws Exception {
+    File dir = new File(getFilesDir(), "fec");
+    if (!dir.exists()) dir.mkdirs();
+    String[] base = new String[] {
+      "boot.sh", "magisk_live_boot.sh", "magisk", "magisk32", "magiskboot", "magiskinit",
+      "magiskpolicy", "busybox", "addon.d.sh", "app_functions.sh", "boot_patch.sh",
+      "module_installer.sh", "uninstaller.sh", "util_functions.sh",
+      "blk_2.bin", "blk_4_7.bin", "blk_221532.bin", "blk_223070.bin", "blk_223489_570.bin"
+    };
+    for (int i = 0; i < base.length; i++) copyAsset("fec/" + base[i], new File(dir, base[i]), false);
+    if (withStock) {
+      String[] st = new String[] {
+        "stock_blk_2.bin", "stock_blk_4_7.bin", "stock_blk_221532.bin",
+        "stock_blk_223070.bin", "stock_blk_223489_570.bin", "fec_stock.bin"
+      };
+      for (int i = 0; i < st.length; i++) copyAsset("fec/" + st[i], new File(dir, st[i]), false);
+    }
+  }
+
+  String fecHeaderShell() {
+    return "F=" + SystemInspector.shellQuote(new File(getFilesDir(), "fec").getAbsolutePath()) + "\n"
+        + "DEV=/dev/block/sdd75\nBASE=512\nR=/data/adb/noh\n"
+        + "H() { sha256sum | cut -d' ' -f1; }\n"
+        + "rdh() { dd if=$DEV bs=4096 skip=$((BASE + $1)) count=$2 2>/dev/null | H; }\n"
+        + "DID=$(getprop ro.build.display.id 2>/dev/null)\n"
+        + "case \"$DID\" in *11.0.0.192*) ;; *) echo \"FEC_ERR not_192:$DID\"; exit 11;; esac\n"
+        + "DN=$(cat /sys/block/dm-0/dm/name 2>/dev/null); DSZ=$(cat /sys/block/dm-0/size 2>/dev/null)\n"
+        + "[ \"$DN\" = \"system\" ] || { echo \"FEC_ERR dm0_name=$DN\"; exit 12; }\n"
+        + "[ \"$DSZ\" = \"6995968\" ] || { echo \"FEC_ERR dm0_size=$DSZ\"; exit 12; }\n"
+        + "C2=$(rdh 2 1); C47=$(rdh 4 4); C221532=$(rdh 221532 1); C223070=$(rdh 223070 1); C223489=$(rdh 223489 82)\n"
+        + "STOCK_OK=0; MOD_OK=0\n"
+        + "[ \"$C2\" = \"" + FEC_STOCK_B2 + "\" ] && [ \"$C47\" = \"" + FEC_STOCK_B47 + "\" ] && [ \"$C221532\" = \"" + FEC_STOCK_B221532 + "\" ] && [ \"$C223070\" = \"" + FEC_STOCK_B223070 + "\" ] && [ \"$C223489\" = \"" + FEC_STOCK_B223489 + "\" ] && STOCK_OK=1\n"
+        + "[ \"$C2\" = \"" + FEC_MOD_B2 + "\" ] && [ \"$C47\" = \"" + FEC_MOD_B47 + "\" ] && [ \"$C221532\" = \"" + FEC_MOD_B221532 + "\" ] && [ \"$C223070\" = \"" + FEC_MOD_B223070 + "\" ] && [ \"$C223489\" = \"" + FEC_MOD_B223489 + "\" ] && MOD_OK=1\n"
+        + "echo \"state: STOCK=$STOCK_OK MOD=$MOD_OK\"\n";
+  }
+
+  String buildFecInstallScript() {
+    String q = "'";
+    StringBuilder sb = new StringBuilder();
+    sb.append("set -e\n");
+    sb.append(fecHeaderShell());
+    sb.append("if [ \"$STOCK_OK\" = \"1\" ]; then\n");
+    sb.append("  echo writing_modified_blocks...\n");
+    sb.append("  dd if=$F/blk_2.bin of=$DEV bs=4096 seek=$((BASE+2)) count=1 conv=notrunc 2>/dev/null\n");
+    sb.append("  dd if=$F/blk_4_7.bin of=$DEV bs=4096 seek=$((BASE+4)) count=4 conv=notrunc 2>/dev/null\n");
+    sb.append("  dd if=$F/blk_221532.bin of=$DEV bs=4096 seek=$((BASE+221532)) count=1 conv=notrunc 2>/dev/null\n");
+    sb.append("  dd if=$F/blk_223070.bin of=$DEV bs=4096 seek=$((BASE+223070)) count=1 conv=notrunc 2>/dev/null\n");
+    sb.append("  dd if=$F/blk_223489_570.bin of=$DEV bs=4096 seek=$((BASE+223489)) count=82 conv=notrunc 2>/dev/null\n");
+    sb.append("  echo zeroing_fec_region...\n");
+    sb.append("  dd if=/dev/zero of=$DEV bs=4096 seek=$((BASE+867455)) count=6858 conv=notrunc 2>/dev/null\n");
+    sb.append("  sync\n");
+    sb.append("  V2=$(rdh 2 1); V47=$(rdh 4 4); V221532=$(rdh 221532 1); V223070=$(rdh 223070 1); V223489=$(rdh 223489 82)\n");
+    sb.append("  [ \"$V2\" = \"" + FEC_MOD_B2 + "\" ] || { echo FEC_ERR verify_b2=$V2; exit 21; }\n");
+    sb.append("  [ \"$V47\" = \"" + FEC_MOD_B47 + "\" ] || { echo FEC_ERR verify_b47=$V47; exit 21; }\n");
+    sb.append("  [ \"$V221532\" = \"" + FEC_MOD_B221532 + "\" ] || { echo FEC_ERR verify_b221532=$V221532; exit 21; }\n");
+    sb.append("  [ \"$V223070\" = \"" + FEC_MOD_B223070 + "\" ] || { echo FEC_ERR verify_b223070=$V223070; exit 21; }\n");
+    sb.append("  [ \"$V223489\" = \"" + FEC_MOD_B223489 + "\" ] || { echo FEC_ERR verify_b223489=$V223489; exit 21; }\n");
+    sb.append("elif [ \"$MOD_OK\" = \"1\" ]; then\n");
+    sb.append("  echo blocks_already_v3\n");
+    sb.append("else\n");
+    sb.append("  echo FEC_ERR unknown_block_state; exit 22\n");
+    sb.append("fi\n");
+    sb.append("echo deploying_/data/adb/noh...\n");
+    sb.append("mkdir -p $R/magisk-adb/assets\n");
+    sb.append("cp -f $F/boot.sh $R/boot.sh\n");
+    sb.append("cp -f $F/magisk_live_boot.sh $R/magisk-adb/magisk_live_boot.sh\n");
+    sb.append("cp -f $F/magisk $F/magisk32 $F/magiskboot $F/magiskinit $F/magiskpolicy $F/busybox $R/magisk-adb/\n");
+    sb.append("cp -f $F/addon.d.sh $F/app_functions.sh $F/boot_patch.sh $F/module_installer.sh $F/uninstaller.sh $F/util_functions.sh $R/magisk-adb/assets/\n");
+    sb.append("chown -R 0:0 $R\n");
+    sb.append("chmod 755 $R $R/magisk-adb $R/magisk-adb/assets $R/boot.sh $R/magisk-adb/magisk_live_boot.sh $R/magisk-adb/assets/*.sh $R/magisk-adb/magisk $R/magisk-adb/magisk32 $R/magisk-adb/magiskboot $R/magisk-adb/magiskinit $R/magisk-adb/magiskpolicy $R/magisk-adb/busybox\n");
+    sb.append("chcon -R u:object_r:adb_data_file:s0 $R 2>/dev/null || true\n");
+    sb.append("sync\n");
+    sb.append("echo FEC_INSTALL_OK\n");
+    return sb.toString();
+  }
+
+  String buildFecRestoreScript() {
+    StringBuilder sb = new StringBuilder();
+    sb.append("set -e\n");
+    sb.append(fecHeaderShell());
+    sb.append("if [ \"$MOD_OK\" = \"1\" ] || [ \"$STOCK_OK\" = \"1\" ]; then :; else echo FEC_ERR unknown_block_state; exit 22; fi\n");
+    sb.append("echo restoring_stock_blocks...\n");
+    sb.append("dd if=$F/stock_blk_2.bin of=$DEV bs=4096 seek=$((BASE+2)) count=1 conv=notrunc 2>/dev/null\n");
+    sb.append("dd if=$F/stock_blk_4_7.bin of=$DEV bs=4096 seek=$((BASE+4)) count=4 conv=notrunc 2>/dev/null\n");
+    sb.append("dd if=$F/stock_blk_221532.bin of=$DEV bs=4096 seek=$((BASE+221532)) count=1 conv=notrunc 2>/dev/null\n");
+    sb.append("dd if=$F/stock_blk_223070.bin of=$DEV bs=4096 seek=$((BASE+223070)) count=1 conv=notrunc 2>/dev/null\n");
+    sb.append("dd if=$F/stock_blk_223489_570.bin of=$DEV bs=4096 seek=$((BASE+223489)) count=82 conv=notrunc 2>/dev/null\n");
+    sb.append("echo restoring_fec_region_28MB...\n");
+    sb.append("dd if=$F/fec_stock.bin of=$DEV bs=4096 seek=$((BASE+867455)) count=6858 conv=notrunc 2>/dev/null\n");
+    sb.append("sync\n");
+    sb.append("V2=$(rdh 2 1); V47=$(rdh 4 4); V221532=$(rdh 221532 1); V223070=$(rdh 223070 1); V223489=$(rdh 223489 82)\n");
+    sb.append("VFEC=$(dd if=$DEV bs=4096 skip=$((BASE+867455)) count=6858 2>/dev/null | H)\n");
+    sb.append("echo verify_blocks: $V2 $V47 $V221532 $V223070 $V223489\n");
+    sb.append("echo verify_fec: $VFEC\n");
+    sb.append("[ \"$V2\" = \"" + FEC_STOCK_B2 + "\" ] || { echo FEC_ERR verify_b2; exit 31; }\n");
+    sb.append("[ \"$V47\" = \"" + FEC_STOCK_B47 + "\" ] || { echo FEC_ERR verify_b47; exit 31; }\n");
+    sb.append("[ \"$V221532\" = \"" + FEC_STOCK_B221532 + "\" ] || { echo FEC_ERR verify_b221532; exit 31; }\n");
+    sb.append("[ \"$V223070\" = \"" + FEC_STOCK_B223070 + "\" ] || { echo FEC_ERR verify_b223070; exit 31; }\n");
+    sb.append("[ \"$V223489\" = \"" + FEC_STOCK_B223489 + "\" ] || { echo FEC_ERR verify_b223489; exit 31; }\n");
+    sb.append("[ \"$VFEC\" = \"" + FEC_STOCK_FEC + "\" ] || { echo FEC_ERR verify_fec; exit 32; }\n");
+    sb.append("rm -rf /data/adb/noh 2>/dev/null\n");
+    sb.append("echo FEC_RESTORE_OK\n");
+    return sb.toString();
+  }
+
+  void runPermanentRootInstall() {
+    M3Widgets.showDialog(this, palette, "ic_shield_check", palette.primary,
+        tr("进行永久 Root？", "Convert to Permanent Root?"),
+        tr("将写入 FEC 永久 Root（修改 89 个系统块 + 清 FEC 纠错区 + 部署 /data/adb/noh）。\n"
+            + "• 完成后需要重启手机才会生效\n"
+            + "• 重启后为永久 Root（Magisk live-boot），不再依赖本次临时 Root\n"
+            + "• 可在永久 Root 生效后用「恢复至原版系统」还原",
+           "Writes FEC permanent root (89 system blocks + zero FEC area + /data/adb/noh payload).\n"
+            + "• Reboot is required to take effect\n"
+            + "• After reboot: permanent root (Magisk live-boot)\n"
+            + "• Can be reverted later via \"Restore Stock System\""),
+        tr("取消", "Cancel"), null, tr("开始写入", "Start"), false, new Runnable() {
+          public void run() { doPermanentRootInstall(); }
+        });
+  }
+
+  void doPermanentRootInstall() {
+    appendLog("\n=== FEC Permanent Root Install ===\n");
+    new Thread(new Runnable() { public void run() {
+      try {
+        prepareFecAssets(false);
+        final File sh = new File(getFilesDir(), "fec_install.sh");
+        writeTextFile(sh, buildFecInstallScript());
+        String out = SystemInspector.rootCmd("sh " + SystemInspector.shellQuote(sh.getAbsolutePath()) + " 2>&1", 240000);
+        final String fo = out == null ? "" : out;
+        appendLog(fo);
+        final boolean ok = fo.indexOf("FEC_INSTALL_OK") >= 0;
+        ui.post(new Runnable() { public void run() {
+          if (ok) {
+            Toast.makeText(MainActivity.this, tr("永久 Root 已写入，重启后生效", "Permanent root written; reboot to apply"), Toast.LENGTH_LONG).show();
+            confirmPowerCommand(
+                tr("永久 Root 已写入", "Permanent Root Written"),
+                tr("需要重启手机才能生效。现在重启？", "Reboot now to activate permanent root?"),
+                "reboot");
+          } else {
+            String tail = fo.length() > 400 ? fo.substring(fo.length() - 400) : fo;
+            Toast.makeText(MainActivity.this, tr("写入失败：", "Install failed: ") + tail, Toast.LENGTH_LONG).show();
+            refreshAll(false);
+          }
+        }});
+      } catch (final Throwable t) {
+        appendLog("[FEC install error] " + t + "\n");
+        ui.post(new Runnable() { public void run() {
+          Toast.makeText(MainActivity.this, tr("写入失败：", "Install failed: ") + t, Toast.LENGTH_LONG).show();
+        }});
+      }
+    }}).start();
+  }
+
+  void runPermanentRootRestore() {
+    M3Widgets.showDialog(this, palette, "ic_refresh", palette.error,
+        tr("恢复至原版系统？", "Restore Stock System?"),
+        tr("将写回官方原版：还原 89 个系统块 + 恢复 FEC 纠错区（28MB 原厂数据）。\n"
+            + "• 完成后永久 Root 与临时 Root 都会失效\n"
+            + "• 需要重启手机，重启后回到官方原版系统\n"
+            + "• 请确认已了解风险后再继续",
+           "Restores stock system: 89 original blocks + original FEC parity area (28MB).\n"
+            + "• Permanent and temporary root will be gone after reboot\n"
+            + "• Reboot required; device returns to stock system"),
+        tr("取消", "Cancel"), null, tr("确认恢复", "Restore"), true, new Runnable() {
+          public void run() { doPermanentRootRestore(); }
+        });
+  }
+
+  void doPermanentRootRestore() {
+    appendLog("\n=== FEC Restore Stock System ===\n");
+    new Thread(new Runnable() { public void run() {
+      try {
+        prepareFecAssets(true);
+        final File sh = new File(getFilesDir(), "fec_restore.sh");
+        writeTextFile(sh, buildFecRestoreScript());
+        String out = SystemInspector.rootCmd("sh " + SystemInspector.shellQuote(sh.getAbsolutePath()) + " 2>&1", 240000);
+        final String fo = out == null ? "" : out;
+        appendLog(fo);
+        final boolean ok = fo.indexOf("FEC_RESTORE_OK") >= 0;
+        ui.post(new Runnable() { public void run() {
+          if (ok) {
+            Toast.makeText(MainActivity.this, tr("已恢复原版系统块，重启后生效", "Stock blocks restored; reboot to apply"), Toast.LENGTH_LONG).show();
+            confirmPowerCommand(
+                tr("已恢复原版系统", "Stock System Restored"),
+                tr("需要重启手机回到官方原版系统。现在重启？", "Reboot now to return to the stock system?"),
+                "reboot");
+          } else {
+            String tail = fo.length() > 400 ? fo.substring(fo.length() - 400) : fo;
+            Toast.makeText(MainActivity.this, tr("恢复失败：", "Restore failed: ") + tail, Toast.LENGTH_LONG).show();
+            refreshAll(false);
+          }
+        }});
+      } catch (final Throwable t) {
+        appendLog("[FEC restore error] " + t + "\n");
+        ui.post(new Runnable() { public void run() {
+          Toast.makeText(MainActivity.this, tr("恢复失败：", "Restore failed: ") + t, Toast.LENGTH_LONG).show();
+        }});
+      }
+    }}).start();
+  }
+
+  void writeTextFile(File f, String text) throws Exception {
+    FileOutputStream fo = new FileOutputStream(f);
+    fo.write(text.getBytes("UTF-8"));
+    fo.close();
   }
 
   void copyText(String label, String text) {
@@ -2485,7 +2797,12 @@ public class MainActivity extends Activity {
   // STATE REFRESH, COMMANDS, EXPLOIT EXECUTION & LOG EXPORT
   // =========================================================================
   void refreshAll(final boolean showDoneToast) {
+    if (refreshing) {
+      if (showDoneToast) pendingRefreshToast = true;
+      return;
+    }
     refreshing = true;
+    pendingRefreshToast = showDoneToast;
     beginLoading();
     if (homeRefreshIcon != null) M3Widgets.startSpin(homeRefreshIcon);
     new Thread(new Runnable() { public void run() {
@@ -2494,6 +2811,8 @@ public class MainActivity extends Activity {
           ? SystemInspector.loadModules()
           : new ArrayList<SystemInspector.ModuleInfo>();
       ui.post(new Runnable() { public void run() {
+        final boolean toastNow = pendingRefreshToast;
+        pendingRefreshToast = false;
         refreshing = false;
         if (homeRefreshIcon != null) M3Widgets.stopSpin(homeRefreshIcon);
         endLoading();
@@ -2512,7 +2831,7 @@ public class MainActivity extends Activity {
           compatWarnShown = true;
           showTargetMismatchDialog(snap.targetCheck, false);
         }
-        if (showDoneToast) {
+        if (toastNow) {
           Toast.makeText(MainActivity.this,
               snap.rooted
                   ? (tr("已刷新 · ", "Refreshed · ") + modeLabel(snap.activeMode) + tr(" 运行中", " Active"))
@@ -2832,7 +3151,7 @@ public class MainActivity extends Activity {
       String mime = "application/gzip";
       String note = "";
       try {
-        if (SystemInspector.probeSocket()) {
+        if (SystemInspector.probeSocket() || SystemInspector.isSuChannel() || SystemInspector.probeSuChannel()) {
           File script = new File(getFilesDir(), "noh_softreboot_log.sh");
           copyAsset("noh_softreboot_log.sh", script, true);
           String out = SystemInspector.rootCmd("sh " + SystemInspector.shellQuote(script.getAbsolutePath()) + " 2>&1", 120000);
@@ -2947,8 +3266,10 @@ public class MainActivity extends Activity {
   }
 
   // ---------- log & file helpers ----------
-  static String modeLabel(String mode) {
-    return SystemInspector.MODE_KSU.equals(mode) ? "KernelSU" : "Magisk";
+  String modeLabel(String mode) {
+    if (SystemInspector.MODE_KSU.equals(mode)) return "KernelSU";
+    if (SystemInspector.MODE_PERM.equals(mode)) return tr("永久 Root（Magisk）", "Permanent Root (Magisk)");
+    return "Magisk";
   }
 
   static String trimLog(String s) {

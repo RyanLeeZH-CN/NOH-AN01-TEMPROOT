@@ -8,7 +8,7 @@ Outputs (in --out, default ./dist):
   RELEASE_NOTES.md
   SHA256SUMS.txt
 
-Usage: python3 tools/make_release_zip.py [--tag v3.9.3] [--out dist]
+Usage: python3 tools/make_release_zip.py [--tag v5.0.0] [--out dist]
 """
 import argparse
 import gzip
@@ -63,8 +63,11 @@ def stage_kit(stage_dir):
     n = 0
     total = 0
     for dp, dns, fns in os.walk(KIT):
-        dns[:] = sorted(d for d in dns if d not in (".git", "__pycache__", "build", "assets")
-                        or os.path.relpath(dp, KIT).replace(os.sep, "/") not in ("app",))
+        rel_dp = os.path.relpath(dp, KIT).replace(os.sep, "/")
+        dns[:] = sorted(
+            d for d in dns
+            if d not in (".git", "__pycache__") and not (rel_dp == "app" and d in ("build", "assets"))
+        )
         for fn in sorted(fns):
             src = os.path.join(dp, fn)
             rel = os.path.relpath(src, KIT)
@@ -154,11 +157,11 @@ def main():
     with open(note_path, "w", encoding="utf-8", newline="\n") as f:
         f.write("## 更新内容\n\n")
         f.write(notes + "\n\n")
-        f.write("## 使用说明\n\n")
-        f.write("1. **手机端直接使用（推荐）**：下载并安装 `KirinSU-%s.apk`（若旧版已激活 Root，请**先重启手机**再覆盖安装）。\n" % tag)
-        f.write("2. 打开 **KirinSU** 并保持屏幕常亮在前台，点击 **「一键激活 KernelSU 模式」**，等待约 15–45 秒完成激活。\n")
-        f.write("3. **电脑端脚本工具包（可选）**：如需通过电脑一键执行或收集日志，可下载解压 `NOH-AN01-Kit-%s.zip`（详见包内 `说明.md`）。\n\n" % tag)
-        f.write("> **提示**：适用于华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，`EMUI 11.0.0.192`，Linux `4.14.116`）。本工具为临时 Root，重启手机即完全恢复原状；激活过程中偶发自动重启属正常现象，开机后重试即可。文件校验值见附件 `SHA256SUMS.txt`。\n")
+        f.write("## 下载与使用\n\n")
+        f.write("1. 下载安装 **`KirinSU-%s.apk`**（若已激活临时 Root，先重启手机再覆盖安装）。\n" % tag)
+        f.write("2. 打开 **KirinSU** 点击 **「临时 Root」**，等待约 60–90 秒（中途自动重启属正常现象，开机重开再点一次）。\n")
+        f.write("3. **永久 Root**：临时 Root 生效后点击 **「进行永久 Root」** 并重启；还原官方系统点击 **「恢复至原版系统」** 并重启。\n\n")
+        f.write("> 仅支持 **华为 Mate 40 Pro（`NOH-AN00` / `NOH-AN01`，`EMUI 11.0.0.192`）**。`NOH-AN01-Kit-%s.zip` 为电脑端脚本包，普通用户无需下载。\n" % tag)
 
     files = [base + ".zip", base + ".tar.gz", os.path.basename(apk_out), "RELEASE_NOTES.md"]
     lines = []

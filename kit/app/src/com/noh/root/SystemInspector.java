@@ -12,9 +12,11 @@ import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.FileReader;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.Reader;
 import java.util.ArrayList;
@@ -27,7 +29,9 @@ public class SystemInspector {
   public static final String SOCK = "/data/local/tmp/noh_root.sock";
   public static final String MODE_MAGISK = "magisk";
   public static final String MODE_KSU = "ksu";
+  public static final String MODE_PERM = "perm";
   public static final String PKG_KSU_MANAGER = "me.weishu.kernelsu";
+  public static final String PKG_MAGISK_MANAGER = "com.topjohnwu.magisk";
   public static final String PKG_HUAWEI_WEBVIEW = "com.huawei.webview";
 
   public static final String[] TARGET_MODELS = new String[] { "NOH-AN00", "NOH-AN01" };
@@ -77,6 +81,9 @@ public class SystemInspector {
   public static class EnvSnapshot {
     public TargetCheck targetCheck = new TargetCheck();
     public boolean rooted;
+    public boolean permRooted;
+    public boolean magiskManagerInstalled;
+    public String magiskManagerVersion = "";
     public String activeMode = "";
     public boolean magiskSuReady;
     public String selinux = "Enforcing";
@@ -138,6 +145,156 @@ public class SystemInspector {
     return !id.equals(".") && !id.equals("..");
   }
 
+  // Permanent-root (FEC image + Magisk live-boot) channel: keep a single persistent interactive su shell
+  // so Magisk does not pop up repeated superuser grant toasts on every probe/refresh/command.
+  static volatile boolean suChannel = false;
+  private static final Object SU_LOCK = new Object();
+  private static Process suProcess = null;
+  private static OutputStream suStdin = null;
+  private static BufferedReader suStdout = null;
+  private static long suSeq = 0L;
+
+  public static boolean isSuChannel() { return suChannel; }
+
+  private static class SuTimeoutException extends Exception {
+    SuTimeoutException(String msg) { super(msg); }
+  }
+
+  private static void closeSuSessionLocked() {
+    if (suStdin != null) {
+      try { suStdin.close(); } catch (Throwable ignored) { }
+      suStdin = null;
+    }
+    if (suStdout != null) {
+      try { suStdout.close(); } catch (Throwable ignored) { }
+      suStdout = null;
+    }
+    if (suProcess != null) {
+      try { suProcess.destroyForcibly(); } catch (Throwable ignored) { }
+      suProcess = null;
+    }
+  }
+
+  public static void closeSuSession() {
+    synchronized (SU_LOCK) {
+      closeSuSessionLocked();
+    }
+  }
+
+  private static boolean isSuAliveLocked() {
+    if (suProcess == null || suStdin == null || suStdout == null) return false;
+    try {
+      return suProcess.isAlive();
+    } catch (Throwable t) {
+      return false;
+    }
+  }
+
+  private static String runInSuSessionLocked(String command, int timeoutMs) throws Exception {
+    final Process p = suProcess;
+    final boolean[] done = new boolean[] { false };
+    final boolean[] timedOut = new boolean[] { false };
+    final int waitMs = timeoutMs > 0 ? timeoutMs : 120000;
+    Thread watchdog = new Thread(new Runnable() {
+      public void run() {
+        synchronized (done) {
+          if (!done[0]) {
+            try { done.wait(waitMs); } catch (InterruptedException ignored) { }
+          }
+          if (done[0]) return;
+          timedOut[0] = true;
+        }
+        try { p.destroyForcibly(); } catch (Throwable ignored) { }
+      }
+    });
+    watchdog.setDaemon(true);
+    watchdog.start();
+    try {
+      long seq = ++suSeq;
+      String marker = "__NOH_SU_EOF_" + seq + "__";
+      String payload = "/system/bin/sh -c " + shellQuote(command)
+          + " </dev/null 2>&1; printf '\\n" + marker + "\\n'\n";
+      suStdin.write(payload.getBytes("UTF-8"));
+      suStdin.flush();
+
+      StringBuilder sb = new StringBuilder();
+      boolean gotMarker = false;
+      String line;
+      while ((line = suStdout.readLine()) != null) {
+        int pos = line.indexOf(marker);
+        if (pos >= 0) {
+          if (pos > 0) {
+            sb.append(line, 0, pos);
+          } else if (sb.length() > 0 && sb.charAt(sb.length() - 1) == '\n') {
+            sb.setLength(sb.length() - 1);
+          }
+          gotMarker = true;
+          break;
+        }
+        sb.append(line).append('\n');
+      }
+      if (!gotMarker) {
+        closeSuSessionLocked();
+        if (timedOut[0]) throw new SuTimeoutException("su command timed out after " + waitMs + "ms");
+        throw new Exception("su session closed unexpectedly");
+      }
+      return sb.toString();
+    } catch (Exception e) {
+      closeSuSessionLocked();
+      if (timedOut[0] && !(e instanceof SuTimeoutException)) {
+        throw new SuTimeoutException("su command timed out after " + waitMs + "ms");
+      }
+      throw e;
+    } finally {
+      synchronized (done) {
+        done[0] = true;
+        done.notifyAll();
+      }
+    }
+  }
+
+  private static boolean ensureSuSessionLocked() {
+    if (isSuAliveLocked()) return true;
+    closeSuSessionLocked();
+    try {
+      ProcessBuilder pb = new ProcessBuilder("/vendor/bin/su");
+      pb.redirectErrorStream(true);
+      suProcess = pb.start();
+      suStdin = suProcess.getOutputStream();
+      suStdout = new BufferedReader(new InputStreamReader(suProcess.getInputStream(), "UTF-8"));
+      String idOut = runInSuSessionLocked("id", 4000);
+      if (idOut != null && idOut.contains("uid=0")) {
+        return true;
+      }
+    } catch (Throwable ignored) { }
+    closeSuSessionLocked();
+    return false;
+  }
+
+  static String suRootCmd(String command, int timeoutMs) throws Exception {
+    synchronized (SU_LOCK) {
+      boolean reused = isSuAliveLocked();
+      if (!reused && !ensureSuSessionLocked()) {
+        throw new Exception("su channel unavailable");
+      }
+      try {
+        return runInSuSessionLocked(command, timeoutMs);
+      } catch (SuTimeoutException te) {
+        throw te;
+      } catch (Exception firstErr) {
+        if (!reused) throw firstErr;
+        if (!ensureSuSessionLocked()) throw firstErr;
+        return runInSuSessionLocked(command, timeoutMs);
+      }
+    }
+  }
+
+  public static boolean probeSuChannel() {
+    synchronized (SU_LOCK) {
+      return ensureSuSessionLocked();
+    }
+  }
+
   public static boolean probeSocket() {
     LocalSocket s = new LocalSocket();
     try {
@@ -155,6 +312,12 @@ public class SystemInspector {
   }
 
   public static String rootCmd(String command, int timeoutMs) throws Exception {
+    if (suChannel || !probeSocket()) {
+      if (suChannel || probeSuChannel()) {
+        suChannel = true;
+        return suRootCmd(command, timeoutMs);
+      }
+    }
     LocalSocket s = new LocalSocket();
     try {
       s.connect(new LocalSocketAddress(SOCK, LocalSocketAddress.Namespace.FILESYSTEM));
@@ -319,9 +482,9 @@ public class SystemInspector {
   public static String appVersionName(Context ctx) {
     try {
       PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
-      return pi.versionName == null ? "4.3.0" : pi.versionName;
+      return pi.versionName == null ? "5.0.0" : pi.versionName;
     } catch (Throwable t) {
-      return "4.3.0";
+      return "5.0.0";
     }
   }
 
@@ -330,7 +493,7 @@ public class SystemInspector {
       PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
       return pi.versionName + " (" + pi.versionCode + ")";
     } catch (Throwable t) {
-      return "4.3.0 (19)";
+      return "5.0.0 (20)";
     }
   }
 
@@ -370,6 +533,14 @@ public class SystemInspector {
     }
 
     try {
+      PackageInfo mp = ctx.getPackageManager().getPackageInfo(PKG_MAGISK_MANAGER, 0);
+      snap.magiskManagerInstalled = true;
+      snap.magiskManagerVersion = (mp.versionName == null ? "" : mp.versionName) + " (" + mp.versionCode + ")";
+    } catch (Throwable t) {
+      snap.magiskManagerInstalled = false;
+    }
+
+    try {
       PackageInfo wv = ctx.getPackageManager().getPackageInfo(PKG_HUAWEI_WEBVIEW, 0);
       snap.webviewVersion = wv.versionName == null ? String.valueOf(wv.versionCode) : wv.versionName;
       int dot = snap.webviewVersion.indexOf('.');
@@ -383,8 +554,16 @@ public class SystemInspector {
 
     snap.mapleProp = sysProp("persist.mygote.ss.disable", "0");
 
-    // Root probe (single batched socket round-trip)
+    // Root probe: stage5 daemon socket (temporary root) first; otherwise su channel (permanent Magisk live-boot)
     boolean up = probeSocket();
+    if (up) {
+      suChannel = false;
+      closeSuSession();
+    } else if (probeSuChannel()) {
+      suChannel = true;
+      snap.permRooted = true;
+      up = true;
+    }
     snap.rooted = up;
     if (!up) return snap;
 
@@ -420,9 +599,11 @@ public class SystemInspector {
             String se = ln.substring(3).trim();
             if (se.length() > 0) snap.selinux = se;
           } else if (ln.startsWith("SELMODE=")) {
-            String sm = ln.substring(8).trim();
-            if ("Permissive".equalsIgnoreCase(sm)) snap.selinux = "Permissive";
-            else if ("Enforcing".equalsIgnoreCase(sm)) snap.selinux = "Enforcing";
+            if (!snap.permRooted) {
+              String sm = ln.substring(8).trim();
+              if ("Permissive".equalsIgnoreCase(sm)) snap.selinux = "Permissive";
+              else if ("Enforcing".equalsIgnoreCase(sm)) snap.selinux = "Enforcing";
+            }
           } else if (ln.startsWith("KSUVER=")) {
             snap.ksudVersion = ln.substring(7).trim();
           } else if (ln.startsWith("LSPD=")) {
@@ -456,12 +637,19 @@ public class SystemInspector {
     } catch (Throwable t) {
       if (snap.activeMode.length() == 0) snap.activeMode = MODE_MAGISK;
     }
+    if (snap.permRooted) snap.activeMode = MODE_PERM;
     return snap;
   }
 
   public static List<ModuleInfo> loadModules() {
     List<ModuleInfo> list = new ArrayList<ModuleInfo>();
-    if (!probeSocket()) return list;
+    boolean sockOk = probeSocket();
+    if (sockOk) {
+      suChannel = false;
+      closeSuSession();
+    } else if (!suChannel && !probeSuChannel()) {
+      return list;
+    }
     try {
       String cmd = "for d in /data/adb/modules/*; do "
           + "[ -d \"$d\" ] || continue; id=$(basename \"$d\"); "

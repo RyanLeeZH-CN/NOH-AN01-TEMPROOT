@@ -10,8 +10,8 @@ assignees: ""
 
 - 机型与固件代号（序列号请自行脱敏）：`NOH-AN00` / `NOH-AN01` /
 - 系统与内核版本（EMUI 版本 / Android 版本 / `uname -a` 输出）：
-- 客户端版本（如 `v3.9.3`）：
-- 运行方式：Android 客户端（KernelSU 模式 / Magisk 兼容模式） / PC 端脚本（请注明脚本编号）
+- 客户端版本（如 `v5.0.0`）：
+- 运行方式：永久 Root（Magisk live-boot） / 临时 Root（KernelSU 模式） / PC 端脚本（请注明脚本编号）
 - 已启用的模块列表（LSPosed / Zygisk Next 等）：
 - 系统 WebView 组件版本：
 
@@ -27,8 +27,8 @@ assignees: ""
 故障发生后**请勿立即重启设备或重复运行程序**，优先通过以下任一方式导出并上传归档文件 **`noh_log_*.tgz`**（请勿仅提供界面截图）：
 
 1. **PC 端采集**：运行 `kit/9-收集日志.ps1`，提取生成的 `kit/报告/noh_log_*.tgz`。
-2. **客户端导出**：进入「运行日志」页面点击「导出日志」并保存归档。
-3. **设备终端采集**：在已获取高权限的终端内执行 `/data/adb/su -c 'sh /data/local/tmp/noh_softreboot_log.sh'`，提取 `/sdcard/Download/noh_log_*.tgz`。
+2. **客户端导出**：进入「终端」页点击「导出」并保存归档。
+3. **设备终端采集**：在已获取高权限的终端内执行 `/data/adb/su -c 'sh /data/local/tmp/noh_softreboot_log.sh'`（永久 Root 下可使用 `su`），提取 `/sdcard/Download/noh_log_*.tgz`；若排查永久 Root 启动异常，请同时附上 `/data/adb/noh/boot.log`。
 
 ## 补充材料
 

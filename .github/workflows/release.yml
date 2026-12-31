@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v3.9.3)"
+        description: "Release tag (e.g. v5.0.0)"
         required: true
 
 permissions:
@@ -55,7 +55,7 @@ jobs:
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: NOH-AN01-TempRoot ${{ steps.ver.outputs.tag }}
+          name: Mate 40 Pro Root ${{ steps.ver.outputs.tag }}
           body_path: dist/RELEASE_NOTES.md
           prerelease: false
           files: |

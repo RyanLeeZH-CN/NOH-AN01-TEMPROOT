@@ -13,13 +13,13 @@ import java.util.Locale;
 
 public class UpdateChecker {
   public static final String API_LATEST_URL =
-      "https://api.github.com/repos/RyanLeeZH-CN/NOH-AN01-TEMPROOT/releases/latest";
+      "https://api.github.com/repos/RyanLeeZH-CN/mate-40-pro-root/releases/latest";
   public static final String WEB_LATEST_URL =
-      "https://github.com/RyanLeeZH-CN/NOH-AN01-TEMPROOT/releases/latest";
+      "https://github.com/RyanLeeZH-CN/mate-40-pro-root/releases/latest";
   public static final String RELEASES_PAGE_URL =
-      "https://github.com/RyanLeeZH-CN/NOH-AN01-TEMPROOT/releases";
+      "https://github.com/RyanLeeZH-CN/mate-40-pro-root/releases";
   private static final String DOWNLOAD_PREFIX =
-      "https://github.com/RyanLeeZH-CN/NOH-AN01-TEMPROOT/releases/download/";
+      "https://github.com/RyanLeeZH-CN/mate-40-pro-root/releases/download/";
 
   public static class ReleaseInfo {
     public String tagName = "";
@@ -35,7 +35,7 @@ public class UpdateChecker {
   }
 
   public static ReleaseInfo fetchLatest(String currentVersionName) throws Exception {
-    String curVer = currentVersionName == null ? "4.3.0" : currentVersionName.trim();
+    String curVer = currentVersionName == null ? "5.0.0" : currentVersionName.trim();
     Exception firstErr = null;
     ReleaseInfo info = null;
 

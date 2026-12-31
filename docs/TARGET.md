@@ -4,8 +4,10 @@
 
 仓库内同步提供以下机器可读数据文件：
 - `kit/dev/noh_an01_4.14.116_kallsyms.txt`：由内核镜像完整还原的符号表（共 186,456 条记录，格式为 `TYPE OFFSET NAME`，偏移量均相对于 `_text`）
-- `kit/dev/noh_an01_4.14.116_target.conf` / `docs/noh_an01_4.14.116_target.conf`：关键符号偏移配置表
+- `kit/dev/noh_an01_4.14.116_target.conf`：关键符号偏移配置表
 - `kit/dev/target_pack.h`：供 `stage5.c`、`stage2_ks.c` 等程序直接引用的 C 宏参数头文件
+
+> `system` 分区设备映射（`sdd75` / `dm-0` / `dm-5`）、`dm-verity` / FEC 偏移与 EROFS 块布局参数详见 [`PERMROOT.md`](PERMROOT.md) §2–§3。
 
 ---
 
